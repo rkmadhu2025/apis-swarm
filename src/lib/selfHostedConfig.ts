@@ -84,8 +84,9 @@ export const DEFAULT_CONFIG: SelfHostedConfig = {
     ttsUrl: "http://localhost:5500",
   },
   livekit: {
-    wsUrl: "wss://livekit.local:7880",
-    apiKey: "",
+    wsUrl: "wss://livekit.rmadhu.in",
+    apiKey: "APILiveKitea9ad8be",
+    apiSecret: "Y7q3ozbm6nh0vp90a639bLBTH1PfYk8vBPHxX3Su1Vjm",
   },
   monitoring: {
     prometheusUrl: "http://prometheus:9090",
