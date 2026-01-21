@@ -1,9 +1,10 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Send, Bot, User, Loader2, Sparkles, Terminal, ExternalLink, Trash2, Cloud, Server, Database, Shield, Cpu, Network, Settings, Brain, Filter } from "lucide-react";
+import { Send, Bot, User, Loader2, Sparkles, Terminal, ExternalLink, Trash2, Cloud, Server, Database, Shield, Cpu, Network, Settings, Brain, Filter, Mic, MicOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { toast } from "sonner";
+import { AudioRecorder, transcribeAudio, testWhisperConnection, getMockTranscription } from "@/lib/whisperService";
 
 interface Message {
   id: string;
@@ -46,8 +47,12 @@ export function DevOpsChatbot() {
   const [isLoading, setIsLoading] = useState(false);
   const [sessionId] = useState(generateSessionId);
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
+  const [isRecording, setIsRecording] = useState(false);
+  const [isTranscribing, setIsTranscribing] = useState(false);
+  const [whisperConnected, setWhisperConnected] = useState<boolean | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const audioRecorderRef = useRef<AudioRecorder | null>(null);
 
   // Auto-scroll to bottom
   useEffect(() => {
@@ -55,6 +60,65 @@ export function DevOpsChatbot() {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
   }, [messages]);
+
+  // Check Whisper connection on mount
+  useEffect(() => {
+    const checkWhisper = async () => {
+      const result = await testWhisperConnection();
+      setWhisperConnected(result.connected);
+      if (result.connected) {
+        console.log("[DevOpsChatbot] Whisper connected, latency:", result.latency, "ms");
+      }
+    };
+    checkWhisper();
+  }, []);
+
+  // Voice recording handler
+  const handleVoiceToggle = async () => {
+    if (isLoading || isTranscribing) return;
+
+    if (isRecording) {
+      // Stop recording
+      setIsRecording(false);
+      if (audioRecorderRef.current) {
+        try {
+          setIsTranscribing(true);
+          const audioBlob = await audioRecorderRef.current.stop();
+          
+          let transcription;
+          if (whisperConnected) {
+            transcription = await transcribeAudio(audioBlob);
+          } else {
+            // Use mock for demo
+            transcription = getMockTranscription();
+            toast.info("Using demo transcription (Whisper not connected)");
+          }
+          
+          if (transcription.text.trim()) {
+            handleSend(transcription.text.trim());
+          }
+        } catch (error) {
+          console.error("[DevOpsChatbot] Transcription error:", error);
+          toast.error("Failed to transcribe audio");
+        } finally {
+          setIsTranscribing(false);
+          audioRecorderRef.current = null;
+        }
+      }
+    } else {
+      // Start recording
+      try {
+        audioRecorderRef.current = new AudioRecorder();
+        await audioRecorderRef.current.start();
+        setIsRecording(true);
+        toast.info("Listening... Click again to stop");
+      } catch (error) {
+        console.error("[DevOpsChatbot] Recording error:", error);
+        toast.error("Microphone access denied");
+        audioRecorderRef.current = null;
+      }
+    }
+  };
 
   // Stream chat response
   const streamChat = useCallback(async (userMessages: Message[], category: string) => {
@@ -370,21 +434,42 @@ export function DevOpsChatbot() {
       {/* Input */}
       <div className="p-4 border-t border-white/10">
         <div className="flex gap-2">
+          {/* Voice Button */}
+          <Button
+            onClick={handleVoiceToggle}
+            disabled={isLoading || isTranscribing}
+            variant="outline"
+            className={`rounded-xl px-3 transition-all ${
+              isRecording 
+                ? "bg-red-500/20 border-red-500/50 text-red-400 animate-pulse" 
+                : "border-white/10 hover:bg-white/5"
+            }`}
+            title={whisperConnected ? "Voice input (Whisper connected)" : "Voice input (demo mode)"}
+          >
+            {isTranscribing ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : isRecording ? (
+              <MicOff className="w-4 h-4" />
+            ) : (
+              <Mic className="w-4 h-4" />
+            )}
+          </Button>
+          
           <div className="flex-1 relative">
             <textarea
               ref={inputRef}
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder="Ask about Kubernetes, Docker, CI/CD..."
+              placeholder={isRecording ? "Listening..." : "Ask about Kubernetes, Docker, CI/CD..."}
               className="w-full px-4 py-3 rounded-xl bg-white/5 border border-white/10 text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-aurora-1/50 resize-none text-sm"
               rows={1}
-              disabled={isLoading}
+              disabled={isLoading || isRecording}
             />
           </div>
           <Button
             onClick={() => handleSend()}
-            disabled={!input.trim() || isLoading}
+            disabled={!input.trim() || isLoading || isRecording}
             className="bg-gradient-to-r from-aurora-1 to-aurora-2 hover:opacity-90 rounded-xl px-4"
           >
             {isLoading ? (
@@ -394,6 +479,28 @@ export function DevOpsChatbot() {
             )}
           </Button>
         </div>
+        
+        {/* Voice status indicator */}
+        {(isRecording || isTranscribing) && (
+          <motion.div 
+            initial={{ opacity: 0, y: -5 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="flex items-center justify-center gap-2 mt-2 text-xs text-muted-foreground"
+          >
+            {isRecording && (
+              <>
+                <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
+                <span>Recording... Click mic to stop</span>
+              </>
+            )}
+            {isTranscribing && (
+              <>
+                <Loader2 className="w-3 h-3 animate-spin" />
+                <span>Transcribing audio...</span>
+              </>
+            )}
+          </motion.div>
+        )}
       </div>
     </div>
   );
