@@ -6,7 +6,9 @@ import {
   Shield, 
   Workflow,
   Zap,
-  Bot
+  Bot,
+  Video,
+  Server
 } from "lucide-react";
 import { Header } from "@/components/Header";
 import { VoiceChat } from "@/components/VoiceChat";
@@ -14,6 +16,10 @@ import { CapabilityCard } from "@/components/CapabilityCard";
 import { IncidentPanel } from "@/components/IncidentPanel";
 import { SystemMetrics } from "@/components/SystemMetrics";
 import { ToolBadge } from "@/components/ToolBadge";
+import { AlertAutomationFlow } from "@/components/AlertAutomationFlow";
+import { ArchitectureDiagram } from "@/components/ArchitectureDiagram";
+import { LiveKitRoom } from "@/components/LiveKitRoom";
+import { N8nWorkflow } from "@/components/N8nWorkflow";
 
 const CAPABILITIES = [
   {
@@ -49,10 +55,10 @@ const CAPABILITIES = [
 const ACTIVE_TOOLS = [
   { name: "kubectl", status: "active" as const },
   { name: "terraform", status: "active" as const },
-  { name: "helm", status: "available" as const },
-  { name: "docker", status: "active" as const },
-  { name: "aws-cli", status: "available" as const },
-  { name: "prometheus-api", status: "active" as const },
+  { name: "livekit", status: "active" as const },
+  { name: "n8n", status: "active" as const },
+  { name: "prometheus", status: "active" as const },
+  { name: "whisper", status: "available" as const },
 ];
 
 export default function Index() {
@@ -96,6 +102,11 @@ export default function Index() {
           </div>
         </section>
 
+        {/* Alert Automation Flow */}
+        <section className="mb-8">
+          <AlertAutomationFlow />
+        </section>
+
         {/* Main Content Grid */}
         <div className="grid lg:grid-cols-3 gap-6 mb-12">
           {/* Voice Chat - Main */}
@@ -105,9 +116,20 @@ export default function Index() {
 
           {/* Sidebar */}
           <div className="space-y-6">
-            <SystemMetrics />
+            <LiveKitRoom />
             <IncidentPanel />
           </div>
+        </div>
+
+        {/* n8n + Architecture Row */}
+        <div className="grid lg:grid-cols-2 gap-6 mb-12">
+          <N8nWorkflow />
+          <ArchitectureDiagram />
+        </div>
+
+        {/* System Metrics */}
+        <div className="mb-12">
+          <SystemMetrics />
         </div>
 
         {/* Capabilities */}
@@ -149,21 +171,21 @@ export default function Index() {
 
             <div className="flex items-center gap-3">
               <div className="p-2 rounded-lg bg-accent/10">
-                <Bot className="w-5 h-5 text-accent" />
+                <Video className="w-5 h-5 text-accent" />
               </div>
               <div>
-                <p className="font-medium text-sm">42+ AI Agents</p>
-                <p className="text-xs text-muted-foreground">Specialized assistants</p>
+                <p className="font-medium text-sm">LiveKit Voice Rooms</p>
+                <p className="text-xs text-muted-foreground">Real-time collaboration</p>
               </div>
             </div>
 
             <div className="flex items-center gap-3">
               <div className="p-2 rounded-lg bg-terminal-amber/10">
-                <Shield className="w-5 h-5 text-terminal-amber" />
+                <Server className="w-5 h-5 text-terminal-amber" />
               </div>
               <div>
-                <p className="font-medium text-sm">Enterprise Security</p>
-                <p className="text-xs text-muted-foreground">SOC2 compliant</p>
+                <p className="font-medium text-sm">n8n Automation</p>
+                <p className="text-xs text-muted-foreground">Workflow triggers</p>
               </div>
             </div>
 
@@ -184,7 +206,7 @@ export default function Index() {
       <footer className="border-t border-border py-6 mt-12">
         <div className="container mx-auto px-4 text-center text-sm text-muted-foreground">
           <p>LinkedEye-FinSpot Enterprise ITSM Platform v2.0</p>
-          <p className="text-xs mt-1 font-mono">Claude Opus 4.5 • n8n Workflows • MCP Tools</p>
+          <p className="text-xs mt-1 font-mono">LiveKit • n8n • Prometheus • Whisper + LLM</p>
         </div>
       </footer>
     </div>
