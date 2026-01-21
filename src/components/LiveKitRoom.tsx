@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { 
   Video, 
   VideoOff,
@@ -13,7 +13,10 @@ import {
   Settings,
   Loader2,
   AlertCircle,
-  CheckCircle2
+  CheckCircle2,
+  Wifi,
+  Clock,
+  Globe
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
@@ -55,14 +58,55 @@ export function LiveKitRoom({
   const [transcriptions, setTranscriptions] = useState<TranscriptionSegment[]>([]);
   const [aiResponses, setAiResponses] = useState<AIResponse[]>([]);
   const [showSettings, setShowSettings] = useState(false);
+  const [connectionLatency, setConnectionLatency] = useState<number | null>(null);
+  const [roomDuration, setRoomDuration] = useState(0);
   
   const config = loadConfig();
   const roomUrl = `${window.location.origin}/room/${incidentId}`;
 
-  // Test LiveKit connection on mount
+  // Test LiveKit connection on mount and measure latency
   useEffect(() => {
-    testLiveKitConnection().then(setLiveKitStatus);
+    const measureLatency = async () => {
+      const start = Date.now();
+      const status = await testLiveKitConnection();
+      const latency = Date.now() - start;
+      setLiveKitStatus(status);
+      if (status.connected) {
+        setConnectionLatency(latency);
+      }
+    };
+    measureLatency();
   }, []);
+
+  // Room duration timer
+  useEffect(() => {
+    let interval: number;
+    if (isInRoom) {
+      interval = window.setInterval(() => {
+        setRoomDuration(prev => prev + 1);
+      }, 1000);
+    } else {
+      setRoomDuration(0);
+    }
+    return () => clearInterval(interval);
+  }, [isInRoom]);
+
+  // Format duration as MM:SS
+  const formatDuration = (seconds: number) => {
+    const mins = Math.floor(seconds / 60);
+    const secs = seconds % 60;
+    return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+  };
+
+  // Extract hostname from LiveKit URL
+  const getLiveKitHost = () => {
+    try {
+      const url = new URL(config.livekit.wsUrl);
+      return url.hostname;
+    } catch {
+      return config.livekit.wsUrl || "Not configured";
+    }
+  };
 
   // Auto-create room if needed
   useEffect(() => {
@@ -280,20 +324,57 @@ export function LiveKitRoom({
   // In room - show active room interface
   return (
     <div className="terminal-card overflow-hidden">
-      {/* Room Header */}
-      <div className="p-4 border-b border-border flex items-center justify-between bg-muted/30">
-        <div className="flex items-center gap-2">
-          <span className={cn(
-            "w-2 h-2 rounded-full",
-            connectionState === ConnectionState.Connected 
-              ? "bg-primary animate-pulse" 
-              : "bg-terminal-red animate-pulse"
-          )} />
-          <span className="text-sm font-medium">{incidentId} Response Room</span>
+      {/* Room Header with Connection Info */}
+      <div className="p-3 border-b border-border bg-muted/30">
+        {/* Top row: Room name and timer */}
+        <div className="flex items-center justify-between mb-2">
+          <div className="flex items-center gap-2">
+            <span className={cn(
+              "w-2 h-2 rounded-full",
+              connectionState === ConnectionState.Connected 
+                ? "bg-primary animate-pulse" 
+                : "bg-terminal-red animate-pulse"
+            )} />
+            <span className="text-sm font-medium">{incidentId} Response Room</span>
+          </div>
+          <div className="flex items-center gap-3">
+            <span className="text-xs font-mono text-muted-foreground flex items-center gap-1">
+              <Clock className="w-3 h-3" />
+              {formatDuration(roomDuration)}
+            </span>
+            <span className="text-xs font-mono text-muted-foreground">
+              {participants.length} participant{participants.length !== 1 ? "s" : ""}
+            </span>
+          </div>
         </div>
-        <span className="text-xs font-mono text-muted-foreground">
-          {participants.length} participant{participants.length !== 1 ? "s" : ""}
-        </span>
+        
+        {/* Bottom row: Server info and latency */}
+        <div className="flex items-center justify-between text-[10px] text-muted-foreground">
+          <div className="flex items-center gap-1">
+            <Globe className="w-3 h-3" />
+            <span className="font-mono">{getLiveKitHost()}</span>
+          </div>
+          <div className="flex items-center gap-3">
+            {connectionLatency !== null && (
+              <span className={cn(
+                "flex items-center gap-1 font-mono",
+                connectionLatency < 100 ? "text-primary" : 
+                connectionLatency < 300 ? "text-terminal-amber" : "text-terminal-red"
+              )}>
+                <Wifi className="w-3 h-3" />
+                {connectionLatency}ms
+              </span>
+            )}
+            <span className={cn(
+              "px-1.5 py-0.5 rounded text-[9px] font-medium",
+              connectionState === ConnectionState.Connected 
+                ? "bg-primary/20 text-primary" 
+                : "bg-terminal-amber/20 text-terminal-amber"
+            )}>
+              {connectionState === ConnectionState.Connected ? "CONNECTED" : "CONNECTING"}
+            </span>
+          </div>
+        </div>
       </div>
 
       {/* Participants Grid */}
