@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Send, Bot, User, Loader2, Sparkles, Terminal, ExternalLink, Trash2 } from "lucide-react";
+import { Send, Bot, User, Loader2, Sparkles, Terminal, ExternalLink, Trash2, Cloud, Server, Database, Shield, Cpu, Network, Settings, Brain, Filter } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { toast } from "sonner";
@@ -17,6 +17,20 @@ const CHAT_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/devops-chat`
 // Generate unique session ID
 const generateSessionId = () => `session_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
 
+// Tool categories with icons
+const CATEGORIES = [
+  { id: "all", label: "All Tools", icon: Filter },
+  { id: "Cloud", label: "Cloud", icon: Cloud },
+  { id: "DevOps", label: "DevOps", icon: Server },
+  { id: "DB", label: "Database", icon: Database },
+  { id: "Security", label: "Security", icon: Shield },
+  { id: "DevSecOps", label: "DevSecOps", icon: Shield },
+  { id: "Infra", label: "Infrastructure", icon: Cpu },
+  { id: "OnPrem-Network", label: "Network", icon: Network },
+  { id: "Management", label: "Management", icon: Settings },
+  { id: "AI-Chatbot", label: "AI/ML", icon: Brain },
+] as const;
+
 // Quick suggestion chips
 const SUGGESTIONS = [
   "Compare Kubernetes vs Docker Swarm",
@@ -31,6 +45,7 @@ export function DevOpsChatbot() {
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [sessionId] = useState(generateSessionId);
+  const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -42,7 +57,7 @@ export function DevOpsChatbot() {
   }, [messages]);
 
   // Stream chat response
-  const streamChat = useCallback(async (userMessages: Message[]) => {
+  const streamChat = useCallback(async (userMessages: Message[], category: string) => {
     const response = await fetch(CHAT_URL, {
       method: "POST",
       headers: {
@@ -52,6 +67,7 @@ export function DevOpsChatbot() {
       body: JSON.stringify({
         messages: userMessages.map(m => ({ role: m.role, content: m.content })),
         sessionId,
+        category: category !== "all" ? category : undefined,
       }),
     });
 
@@ -116,7 +132,7 @@ export function DevOpsChatbot() {
     }
 
     return fullContent;
-  }, [sessionId]);
+  }, [sessionId, selectedCategory]);
 
   const handleSend = async (text?: string) => {
     const messageText = text || input.trim();
@@ -134,7 +150,7 @@ export function DevOpsChatbot() {
     setIsLoading(true);
 
     try {
-      await streamChat([...messages, userMessage]);
+      await streamChat([...messages, userMessage], selectedCategory);
     } catch (error) {
       console.error("Chat error:", error);
       toast.error(error instanceof Error ? error.message : "Failed to send message");
@@ -239,6 +255,30 @@ export function DevOpsChatbot() {
         >
           <Trash2 className="w-4 h-4" />
         </Button>
+      </div>
+
+      {/* Category Filter */}
+      <div className="px-4 py-2 border-b border-white/10 overflow-x-auto">
+        <div className="flex gap-1.5 min-w-max">
+          {CATEGORIES.map((category) => {
+            const Icon = category.icon;
+            const isSelected = selectedCategory === category.id;
+            return (
+              <button
+                key={category.id}
+                onClick={() => setSelectedCategory(category.id)}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
+                  isSelected
+                    ? "bg-gradient-to-r from-aurora-1 to-aurora-2 text-white"
+                    : "bg-white/5 text-muted-foreground hover:bg-white/10 hover:text-foreground"
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" />
+                {category.label}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {/* Messages */}
