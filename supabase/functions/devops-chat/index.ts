@@ -22,24 +22,27 @@ interface Tool {
   tech_type: string | null;
 }
 
-// Search for relevant tools using full-text search
-async function searchTools(supabase: any, query: string): Promise<Tool[]> {
+// Search for relevant tools using full-text search with optional category filter
+async function searchTools(supabase: any, query: string, category?: string): Promise<Tool[]> {
   // Build search query - split into terms for flexible matching
   const searchTerms = query.toLowerCase().split(/\s+/).filter(t => t.length > 2);
   
+  // Start building the query
+  let dbQuery = supabase.from("devops_tools").select("*");
+  
+  // Apply category filter if provided
+  if (category) {
+    dbQuery = dbQuery.eq("category", category);
+  }
+  
   if (searchTerms.length === 0) {
-    // Return some popular tools if no search terms
-    const { data } = await supabase
-      .from("devops_tools")
-      .select("*")
-      .limit(10);
+    // Return tools (filtered by category if set)
+    const { data } = await dbQuery.limit(15);
     return data || [];
   }
 
   // Use full-text search with plainto_tsquery for natural language
-  const { data, error } = await supabase
-    .from("devops_tools")
-    .select("*")
+  const { data, error } = await dbQuery
     .or(
       searchTerms.map(term => 
         `tool_name.ilike.%${term}%,category.ilike.%${term}%,sub_category.ilike.%${term}%,description.ilike.%${term}%,vendor.ilike.%${term}%`
@@ -77,7 +80,7 @@ serve(async (req) => {
   }
 
   try {
-    const { messages, sessionId } = await req.json();
+    const { messages, sessionId, category } = await req.json();
     
     const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
     if (!LOVABLE_API_KEY) {
@@ -92,9 +95,9 @@ serve(async (req) => {
     const latestUserMessage = messages.filter((m: Message) => m.role === "user").pop();
     const searchQuery = latestUserMessage?.content || "";
 
-    // RAG: Search for relevant tools
-    console.log("Searching for tools matching:", searchQuery);
-    const relevantTools = await searchTools(supabase, searchQuery);
+    // RAG: Search for relevant tools with optional category filter
+    console.log("Searching for tools matching:", searchQuery, "category:", category || "all");
+    const relevantTools = await searchTools(supabase, searchQuery, category);
     console.log(`Found ${relevantTools.length} relevant tools`);
 
     const toolsContext = formatToolsContext(relevantTools);
