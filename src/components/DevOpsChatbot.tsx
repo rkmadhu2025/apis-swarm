@@ -1,10 +1,11 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Send, Bot, User, Loader2, Sparkles, Terminal, ExternalLink, Trash2, Cloud, Server, Database, Shield, Cpu, Network, Settings, Brain, Filter, Mic, MicOff } from "lucide-react";
+import { Send, Bot, User, Loader2, Sparkles, Terminal, ExternalLink, Trash2, Cloud, Server, Database, Shield, Cpu, Network, Settings, Brain, Filter, Mic, MicOff, Volume2, VolumeX, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { toast } from "sonner";
 import { AudioRecorder, transcribeAudio, testWhisperConnection, getMockTranscription } from "@/lib/whisperService";
+import { speakWithTTS, stopTTS, testTTSConnection, isTTSPlaying, type TTSProviderStatus } from "@/lib/ttsProviderService";
 
 interface Message {
   id: string;
@@ -50,6 +51,10 @@ export function DevOpsChatbot() {
   const [isRecording, setIsRecording] = useState(false);
   const [isTranscribing, setIsTranscribing] = useState(false);
   const [whisperConnected, setWhisperConnected] = useState<boolean | null>(null);
+  const [ttsStatus, setTtsStatus] = useState<TTSProviderStatus | null>(null);
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const [speakingMessageId, setSpeakingMessageId] = useState<string | null>(null);
+  const [autoSpeak, setAutoSpeak] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const audioRecorderRef = useRef<AudioRecorder | null>(null);
@@ -61,17 +66,72 @@ export function DevOpsChatbot() {
     }
   }, [messages]);
 
-  // Check Whisper connection on mount
+  // Check Whisper and TTS connection on mount
   useEffect(() => {
-    const checkWhisper = async () => {
-      const result = await testWhisperConnection();
-      setWhisperConnected(result.connected);
-      if (result.connected) {
-        console.log("[DevOpsChatbot] Whisper connected, latency:", result.latency, "ms");
+    const checkConnections = async () => {
+      // Check Whisper
+      const whisperResult = await testWhisperConnection();
+      setWhisperConnected(whisperResult.connected);
+      if (whisperResult.connected) {
+        console.log("[DevOpsChatbot] Whisper connected, latency:", whisperResult.latency, "ms");
+      }
+      
+      // Check TTS
+      const ttsResult = await testTTSConnection();
+      setTtsStatus(ttsResult);
+      if (ttsResult.connected) {
+        console.log("[DevOpsChatbot] TTS connected:", ttsResult.provider, "quality:", ttsResult.quality);
       }
     };
-    checkWhisper();
+    checkConnections();
   }, []);
+
+  // Speak message handler
+  const handleSpeak = async (messageId: string, content: string) => {
+    if (isSpeaking && speakingMessageId === messageId) {
+      // Stop current speech
+      stopTTS();
+      setIsSpeaking(false);
+      setSpeakingMessageId(null);
+      return;
+    }
+
+    // Stop any current speech first
+    if (isSpeaking) {
+      stopTTS();
+    }
+
+    // Strip markdown for cleaner speech
+    const cleanText = content
+      .replace(/#{1,3}\s/g, "") // Remove headers
+      .replace(/\*\*/g, "") // Remove bold
+      .replace(/- /g, "") // Remove list markers
+      .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1") // Extract link text
+      .replace(/https?:\/\/[^\s]+/g, "") // Remove URLs
+      .trim();
+
+    if (!cleanText) {
+      toast.error("No text to speak");
+      return;
+    }
+
+    try {
+      setIsSpeaking(true);
+      setSpeakingMessageId(messageId);
+      
+      const success = await speakWithTTS(cleanText);
+      
+      if (!success) {
+        toast.error("TTS not available - check self-hosted Piper or add ElevenLabs API key");
+      }
+    } catch (error) {
+      console.error("[DevOpsChatbot] TTS error:", error);
+      toast.error("Failed to speak response");
+    } finally {
+      setIsSpeaking(false);
+      setSpeakingMessageId(null);
+    }
+  };
 
   // Voice recording handler
   const handleVoiceToggle = async () => {
@@ -214,7 +274,18 @@ export function DevOpsChatbot() {
     setIsLoading(true);
 
     try {
-      await streamChat([...messages, userMessage], selectedCategory);
+      const responseContent = await streamChat([...messages, userMessage], selectedCategory);
+      
+      // Auto-speak if enabled
+      if (autoSpeak && responseContent) {
+        const assistantMsg = messages.find(m => m.role === "assistant" && m.content === responseContent);
+        if (assistantMsg) {
+          handleSpeak(assistantMsg.id, responseContent);
+        } else {
+          // Speak the response directly
+          handleSpeak(`assistant_${Date.now()}`, responseContent);
+        }
+      }
     } catch (error) {
       console.error("Chat error:", error);
       toast.error(error instanceof Error ? error.message : "Failed to send message");
@@ -311,14 +382,26 @@ export function DevOpsChatbot() {
             <p className="text-xs text-muted-foreground">RAG-powered with 50+ tools knowledge</p>
           </div>
         </div>
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={clearChat}
-          className="text-muted-foreground hover:text-foreground"
-        >
-          <Trash2 className="w-4 h-4" />
-        </Button>
+        <div className="flex items-center gap-2">
+          {/* Auto-speak toggle */}
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setAutoSpeak(!autoSpeak)}
+            className={`text-muted-foreground hover:text-foreground ${autoSpeak ? "text-aurora-1" : ""}`}
+            title={autoSpeak ? "Auto-speak enabled" : "Auto-speak disabled"}
+          >
+            {autoSpeak ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={clearChat}
+            className="text-muted-foreground hover:text-foreground"
+          >
+            <Trash2 className="w-4 h-4" />
+          </Button>
+        </div>
       </div>
 
       {/* Category Filter */}
@@ -421,9 +504,32 @@ export function DevOpsChatbot() {
                       </div>
                     )}
                   </div>
-                  <p className="text-[10px] text-muted-foreground mt-1 px-2">
-                    {message.timestamp.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-                  </p>
+                  
+                  {/* Message footer with timestamp and TTS button */}
+                  <div className={`flex items-center gap-2 mt-1 px-2 ${message.role === "user" ? "justify-end" : ""}`}>
+                    <p className="text-[10px] text-muted-foreground">
+                      {message.timestamp.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                    </p>
+                    
+                    {/* TTS button for assistant messages */}
+                    {message.role === "assistant" && message.content && (
+                      <button
+                        onClick={() => handleSpeak(message.id, message.content)}
+                        className={`p-1 rounded-md transition-all ${
+                          speakingMessageId === message.id
+                            ? "bg-aurora-1/20 text-aurora-1"
+                            : "hover:bg-white/10 text-muted-foreground hover:text-foreground"
+                        }`}
+                        title={speakingMessageId === message.id ? "Stop speaking" : "Speak response"}
+                      >
+                        {speakingMessageId === message.id ? (
+                          <Square className="w-3 h-3" />
+                        ) : (
+                          <Volume2 className="w-3 h-3" />
+                        )}
+                      </button>
+                    )}
+                  </div>
                 </div>
               </motion.div>
             ))}
