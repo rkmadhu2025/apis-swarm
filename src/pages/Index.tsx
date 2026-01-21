@@ -23,6 +23,7 @@ import { LiveKitRoom } from "@/components/LiveKitRoom";
 import { N8nWorkflowPanel } from "@/components/N8nWorkflowPanel";
 import { RAGKnowledgePanel } from "@/components/RAGKnowledgePanel";
 import { SelfHostedConfigPanel } from "@/components/SelfHostedConfigPanel";
+import { Hero3DScene } from "@/components/Hero3DScene";
 
 const CAPABILITIES = [
   {
@@ -81,7 +82,10 @@ export default function Index() {
 
       <main className="relative container mx-auto px-6 py-12">
         {/* Hero Section - Completely Redesigned */}
-        <section className="relative text-center mb-20 py-12">
+        <section className="relative text-center mb-20 py-12 min-h-[600px] flex flex-col items-center justify-center">
+          {/* 3D Scene Background */}
+          <Hero3DScene />
+          
           {/* Glowing badge */}
           <div className="inline-flex items-center gap-2 badge-glow mb-8 animate-float">
             <Bot className="w-4 h-4" />
