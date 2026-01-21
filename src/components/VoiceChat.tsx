@@ -1,10 +1,11 @@
-import { useState, useCallback, useRef } from "react";
+import { useState, useCallback, useRef, useEffect } from "react";
 import { VoiceButton } from "./VoiceButton";
 import { ChatMessage } from "./ChatMessage";
-import { Send, Sparkles, Database, Search, Workflow } from "lucide-react";
+import { Send, Sparkles, Database, Search, Workflow, Mic, AlertCircle } from "lucide-react";
 import { searchKnowledgeBase, getRAGContext, type KnowledgeChunk } from "@/lib/knowledgeBase";
 import { parseVoiceCommand, type WorkflowExecution } from "@/lib/n8nWorkflows";
 import { executeN8nWorkflow, saveExecution } from "@/lib/n8nService";
+import { AudioRecorder, transcribeAudio, getMockTranscription, testWhisperConnection } from "@/lib/whisperService";
 import { loadConfig } from "@/lib/selfHostedConfig";
 import { toast } from "sonner";
 
@@ -22,20 +23,17 @@ async function generateResponse(
   ragContext: string,
   workflowResult?: string
 ): Promise<string> {
-  // In real implementation, this would call your self-hosted LLM (Ollama, vLLM, etc.)
   const config = loadConfig();
   console.log(`[LLM] Using ${config.llm.provider} at ${config.llm.baseUrl}`);
   console.log(`[LLM] Model: ${config.llm.model}`);
   console.log(`[RAG] Context length: ${ragContext.length} chars`);
   
-  // Simulate LLM response delay
-  await new Promise(resolve => setTimeout(resolve, 1000 + Math.random() * 1000));
+  await new Promise(resolve => setTimeout(resolve, 800 + Math.random() * 700));
   
   if (workflowResult) {
     return `I've executed the workflow. Here are the results:\n\n\`\`\`\n${workflowResult}\n\`\`\`\n\nIs there anything else you'd like me to do?`;
   }
   
-  // Context-aware responses based on RAG
   const msgLower = userMessage.toLowerCase();
   
   if (msgLower.includes("disk") || msgLower.includes("storage")) {
@@ -79,7 +77,7 @@ Sustained high CPU can indicate resource contention. Would you like me to check 
 High memory usage may trigger disk paging. Current thresholds are 80% (warning) and 90% (critical).`;
   }
   
-  if (msgLower.includes("kubernetes") || msgLower.includes("pod") || msgLower.includes("k8s")) {
+  if (msgLower.includes("kubernetes") || msgLower.includes("pod") || msgLower.includes("k8s") || msgLower.includes("kubectl")) {
     return `I can help with Kubernetes management. Here are common commands:
 
 \`\`\`bash
@@ -91,12 +89,37 @@ kubectl logs <pod-name> -n production --tail=100 -f
 
 # Describe pod
 kubectl describe pod <pod-name> -n production
+
+# Scale deployment
+kubectl scale deployment <name> --replicas=3 -n production
+
+# Rolling restart
+kubectl rollout restart deployment <name> -n production
 \`\`\`
 
 Would you like me to check the pod status or execute a specific kubectl command?`;
   }
   
-  if (msgLower.includes("alert") || msgLower.includes("incident")) {
+  if (msgLower.includes("deploy") || msgLower.includes("rollout") || msgLower.includes("release")) {
+    return `I can help with deployments. Available actions:
+
+**Deploy to Environment:**
+- Trigger via n8n workflow
+- Specify application, environment, and version
+
+**Rollback:**
+- Revert to previous version
+- Zero-downtime using Kubernetes rolling update
+
+**Check Status:**
+\`\`\`bash
+kubectl rollout status deployment <name> -n <namespace>
+\`\`\`
+
+Which action would you like to perform?`;
+  }
+  
+  if (msgLower.includes("alert") || msgLower.includes("incident") || msgLower.includes("firing")) {
     return `I found information about LinkedEye's multi-tier alerting:
 
 **Alert Severity Levels:**
@@ -109,28 +132,56 @@ Would you like me to check the pod status or execute a specific kubectl command?
 Would you like me to show active alerts or create a silence?`;
   }
   
-  if (msgLower.includes("troubleshoot") || msgLower.includes("debug") || msgLower.includes("problem")) {
-    return `Here's the LinkedEye troubleshooting guide:
+  if (msgLower.includes("troubleshoot") || msgLower.includes("debug") || msgLower.includes("problem") || msgLower.includes("crash")) {
+    return `Here's the troubleshooting guide:
 
-**1. No Metrics from Target:**
-- Verify exporter is running: \`Get-Service windows_exporter\`
+**1. Pod CrashLoopBackOff:**
+- Check logs: \`kubectl logs <pod> --previous\`
+- Verify resource limits
+- Check image and command
+
+**2. No Metrics from Target:**
+- Verify exporter is running
 - Check firewall for port 9182
 - Test: \`curl http://<target>:9182/metrics\`
 
-**2. Missing Alerts:**
+**3. Missing Alerts:**
 - Verify Prometheus scrape config
 - Check Alertmanager routing
-- Review notification receivers
 
 What specific issue are you experiencing?`;
   }
   
-  // Default response
+  if (msgLower.includes("docker") || msgLower.includes("container")) {
+    return `Docker commands I can help with:
+
+\`\`\`bash
+# List containers
+docker ps -a
+
+# View logs
+docker logs <container> --tail=100 -f
+
+# Execute command
+docker exec -it <container> /bin/sh
+
+# Resource usage
+docker stats
+
+# Docker Compose
+docker-compose up -d
+docker-compose logs -f <service>
+\`\`\`
+
+What would you like to do?`;
+  }
+  
   return `I'm your DevOps AI assistant powered by RAG from LinkedEye ITSM documentation. I can help you with:
 
 • **Monitoring**: Prometheus metrics, alerts, Grafana dashboards
-• **Kubernetes**: Pod management, deployments, scaling
+• **Kubernetes**: Pod management, deployments, scaling, troubleshooting
 • **CI/CD**: Pipeline triggers, deployments, rollbacks
+• **Docker**: Container management, logs, compose
 • **Incidents**: Alert investigation, room creation, notifications
 
 What would you like to know or do?`;
@@ -138,25 +189,45 @@ What would you like to know or do?`;
 
 export function VoiceChat() {
   const [isListening, setIsListening] = useState(false);
+  const [isTranscribing, setIsTranscribing] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [messages, setMessages] = useState<Message[]>([
     {
       id: "1",
       role: "assistant",
-      content: "Hello! I'm your DevOps AI Assistant powered by **LinkedEye ITSM** knowledge base. I can help you with:\n\n• Kubernetes & container management\n• Prometheus monitoring & alerts\n• CI/CD pipelines via n8n\n• Infrastructure troubleshooting\n\nTry asking about disk alerts, pod status, or say \"deploy to production\"!",
+      content: "Hello! I'm your DevOps AI Assistant powered by **LinkedEye ITSM** knowledge base with **Whisper STT**. I can help you with:\n\n• Kubernetes & container management\n• Prometheus monitoring & alerts\n• CI/CD pipelines via n8n\n• Infrastructure troubleshooting\n\n🎤 Click the microphone to speak, or type your question below!",
     },
   ]);
   const [inputText, setInputText] = useState("");
   const [showRAGPanel, setShowRAGPanel] = useState(false);
   const [lastRAGResults, setLastRAGResults] = useState<KnowledgeChunk[]>([]);
+  const [whisperConnected, setWhisperConnected] = useState<boolean | null>(null);
+  
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const audioRecorderRef = useRef<AudioRecorder | null>(null);
+
+  // Check Whisper connection on mount
+  useEffect(() => {
+    checkWhisperConnection();
+  }, []);
+
+  const checkWhisperConnection = async () => {
+    const result = await testWhisperConnection();
+    setWhisperConnected(result.connected);
+    if (result.connected) {
+      console.log("[Whisper] Connected, latency:", result.latency, "ms");
+    } else {
+      console.log("[Whisper] Not connected:", result.error);
+    }
+  };
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   };
 
   const processMessage = useCallback(async (text: string) => {
-    // Add user message
+    if (!text.trim()) return;
+    
     const userMessage: Message = {
       id: Date.now().toString(),
       role: "user",
@@ -165,12 +236,10 @@ export function VoiceChat() {
     setMessages((prev) => [...prev, userMessage]);
     setIsSpeaking(true);
 
-    // Search knowledge base (RAG)
     const ragChunks = searchKnowledgeBase(text);
     setLastRAGResults(ragChunks);
     const ragContext = getRAGContext(text);
     
-    // Check if this is a workflow command
     const workflowMatch = parseVoiceCommand(text);
     let workflowResult: string | undefined;
     let workflowExecution: WorkflowExecution | undefined;
@@ -185,7 +254,6 @@ export function VoiceChat() {
         workflowExecution = result.execution;
         workflowResult = result.execution.output;
         
-        // Save to execution history
         saveExecution(result.execution);
         
         if (result.execution.status === "success") {
@@ -199,7 +267,6 @@ export function VoiceChat() {
       }
     }
 
-    // Generate LLM response with RAG context
     const response = await generateResponse(text, ragContext, workflowResult);
     
     const assistantMessage: Message = {
@@ -215,17 +282,62 @@ export function VoiceChat() {
     setTimeout(scrollToBottom, 100);
   }, []);
 
-  const handleVoiceToggle = useCallback(() => {
+  const handleVoiceToggle = useCallback(async () => {
     if (isListening) {
+      // Stop recording and transcribe
       setIsListening(false);
-      // Simulate voice recognition result
-      setTimeout(() => {
-        processMessage("Check the status of our Kubernetes cluster");
-      }, 500);
+      setIsTranscribing(true);
+      
+      try {
+        if (audioRecorderRef.current) {
+          const audioBlob = await audioRecorderRef.current.stop();
+          
+          if (audioBlob.size < 1000) {
+            toast.warning("Recording too short. Please try again.");
+            setIsTranscribing(false);
+            return;
+          }
+          
+          // Try real Whisper transcription, fallback to mock
+          let transcription;
+          if (whisperConnected) {
+            try {
+              transcription = await transcribeAudio(audioBlob);
+              toast.success("Speech recognized");
+            } catch (error) {
+              console.error("[Whisper] Transcription failed:", error);
+              toast.error("Whisper unavailable, using demo");
+              transcription = getMockTranscription();
+            }
+          } else {
+            transcription = getMockTranscription();
+            toast.info(`Demo: "${transcription.text}"`);
+          }
+          
+          if (transcription.text) {
+            await processMessage(transcription.text);
+          }
+        }
+      } catch (error) {
+        console.error("[Voice] Recording error:", error);
+        toast.error("Recording failed");
+      } finally {
+        setIsTranscribing(false);
+        audioRecorderRef.current = null;
+      }
     } else {
-      setIsListening(true);
+      // Start recording
+      try {
+        audioRecorderRef.current = new AudioRecorder();
+        await audioRecorderRef.current.start();
+        setIsListening(true);
+        toast.info("Listening... Click again to stop");
+      } catch (error) {
+        console.error("[Voice] Microphone error:", error);
+        toast.error("Microphone access denied");
+      }
     }
-  }, [isListening, processMessage]);
+  }, [isListening, whisperConnected, processMessage]);
 
   const handleSendMessage = () => {
     if (!inputText.trim()) return;
@@ -240,6 +352,14 @@ export function VoiceChat() {
         <div className="flex items-center gap-2">
           <Sparkles className="w-4 h-4 text-primary" />
           <span className="font-medium text-sm">Voice Agent + RAG</span>
+          {whisperConnected !== null && (
+            <span className={`flex items-center gap-1 text-xs px-2 py-0.5 rounded ${
+              whisperConnected ? "bg-primary/20 text-primary" : "bg-muted text-muted-foreground"
+            }`}>
+              <Mic className="w-3 h-3" />
+              {whisperConnected ? "Whisper" : "Demo"}
+            </span>
+          )}
         </div>
         <div className="flex items-center gap-3">
           <button
@@ -252,7 +372,7 @@ export function VoiceChat() {
             <Database className="w-4 h-4" />
           </button>
           <span className="text-xs font-mono text-muted-foreground">
-            {isListening ? "🎤 Listening..." : isSpeaking ? "🔊 Processing..." : "Ready"}
+            {isListening ? "🎤 Listening..." : isTranscribing ? "🔄 Transcribing..." : isSpeaking ? "🔊 Processing..." : "Ready"}
           </span>
         </div>
       </div>
@@ -285,10 +405,10 @@ export function VoiceChat() {
             content={message.content}
           />
         ))}
-        {isSpeaking && (
+        {(isSpeaking || isTranscribing) && (
           <ChatMessage
             role="assistant"
-            content="Searching knowledge base..."
+            content={isTranscribing ? "Transcribing speech..." : "Searching knowledge base..."}
             isTyping
           />
         )}
@@ -300,14 +420,25 @@ export function VoiceChat() {
         <div className="flex flex-col items-center gap-4">
           <VoiceButton
             isListening={isListening}
-            isSpeaking={isSpeaking}
+            isSpeaking={isSpeaking || isTranscribing}
             onToggle={handleVoiceToggle}
+            disabled={isTranscribing}
           />
           <p className="text-xs text-muted-foreground text-center">
             {isListening 
-              ? "Speak now... Click to stop" 
-              : "Click to start voice input (Whisper STT)"}
+              ? "🎤 Speak now... Click to stop" 
+              : isTranscribing
+              ? "🔄 Transcribing with Whisper..."
+              : whisperConnected 
+              ? "Click to start voice input (Whisper STT)" 
+              : "Click to start voice input (Demo mode)"}
           </p>
+          {!whisperConnected && whisperConnected !== null && (
+            <p className="text-xs text-terminal-amber flex items-center gap-1">
+              <AlertCircle className="w-3 h-3" />
+              Configure Whisper URL in settings for real STT
+            </p>
+          )}
         </div>
 
         {/* Text input fallback */}
@@ -322,7 +453,7 @@ export function VoiceChat() {
           />
           <button
             onClick={handleSendMessage}
-            disabled={isSpeaking}
+            disabled={isSpeaking || isTranscribing}
             className="p-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-50"
           >
             <Send className="w-5 h-5" />
