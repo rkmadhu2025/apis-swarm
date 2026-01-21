@@ -11,7 +11,8 @@ import {
   Server,
   ArrowRight,
   Mic,
-  Loader2
+  Loader2,
+  MessageSquare
 } from "lucide-react";
 import { motion } from "framer-motion";
 import { Header } from "@/components/Header";
@@ -27,6 +28,7 @@ import { N8nWorkflowPanel } from "@/components/N8nWorkflowPanel";
 import { RAGKnowledgePanel } from "@/components/RAGKnowledgePanel";
 import { SelfHostedConfigPanel } from "@/components/SelfHostedConfigPanel";
 import { Hero3DScene } from "@/components/Hero3DScene";
+import { DevOpsChatbot } from "@/components/DevOpsChatbot";
 import { PageTransition, ScrollReveal, StaggerContainer, StaggerItem } from "@/components/animations";
 import {
   SystemMetricsSkeleton,
@@ -236,6 +238,22 @@ export default function Index() {
               {showSkeletons ? <RAGKnowledgePanelSkeleton /> : <RAGKnowledgePanel />}
             </ScrollReveal>
           </div>
+
+          {/* DevOps AI Chatbot */}
+          <ScrollReveal animation="slideUp" delay={0.1}>
+            <section className="mb-16">
+              <div className="flex items-center gap-4 mb-6">
+                <div className="p-3 rounded-xl bg-gradient-to-br from-aurora-1/20 to-aurora-2/20 border border-aurora-1/20">
+                  <MessageSquare className="w-5 h-5 text-aurora-1" />
+                </div>
+                <div>
+                  <h2 className="text-2xl font-bold text-foreground">DevOps AI Assistant</h2>
+                  <p className="text-sm text-muted-foreground">RAG-powered chatbot with 50+ tools knowledge</p>
+                </div>
+              </div>
+              <DevOpsChatbot />
+            </section>
+          </ScrollReveal>
 
           {/* Architecture + Config */}
           <div className="grid lg:grid-cols-2 gap-8 mb-16">

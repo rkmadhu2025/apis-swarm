@@ -1,0 +1,360 @@
+import { useState, useRef, useEffect, useCallback } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import { Send, Bot, User, Loader2, Sparkles, Terminal, ExternalLink, Trash2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { toast } from "sonner";
+
+interface Message {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  timestamp: Date;
+}
+
+const CHAT_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/devops-chat`;
+
+// Generate unique session ID
+const generateSessionId = () => `session_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+
+// Quick suggestion chips
+const SUGGESTIONS = [
+  "Compare Kubernetes vs Docker Swarm",
+  "Best practices for CI/CD pipelines",
+  "How does Terraform work?",
+  "Explain Prometheus monitoring",
+  "What is a service mesh?",
+];
+
+export function DevOpsChatbot() {
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [input, setInput] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
+  const [sessionId] = useState(generateSessionId);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  // Auto-scroll to bottom
+  useEffect(() => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    }
+  }, [messages]);
+
+  // Stream chat response
+  const streamChat = useCallback(async (userMessages: Message[]) => {
+    const response = await fetch(CHAT_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY}`,
+      },
+      body: JSON.stringify({
+        messages: userMessages.map(m => ({ role: m.role, content: m.content })),
+        sessionId,
+      }),
+    });
+
+    if (!response.ok) {
+      if (response.status === 429) {
+        throw new Error("Rate limit exceeded. Please wait a moment.");
+      }
+      if (response.status === 402) {
+        throw new Error("API credits exhausted.");
+      }
+      throw new Error("Failed to get response");
+    }
+
+    if (!response.body) throw new Error("No response body");
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let fullContent = "";
+
+    // Create assistant message placeholder
+    const assistantId = `assistant_${Date.now()}`;
+    setMessages(prev => [...prev, {
+      id: assistantId,
+      role: "assistant",
+      content: "",
+      timestamp: new Date(),
+    }]);
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+
+      buffer += decoder.decode(value, { stream: true });
+
+      let newlineIndex: number;
+      while ((newlineIndex = buffer.indexOf("\n")) !== -1) {
+        let line = buffer.slice(0, newlineIndex);
+        buffer = buffer.slice(newlineIndex + 1);
+
+        if (line.endsWith("\r")) line = line.slice(0, -1);
+        if (line.startsWith(":") || line.trim() === "") continue;
+        if (!line.startsWith("data: ")) continue;
+
+        const jsonStr = line.slice(6).trim();
+        if (jsonStr === "[DONE]") break;
+
+        try {
+          const parsed = JSON.parse(jsonStr);
+          const content = parsed.choices?.[0]?.delta?.content;
+          if (content) {
+            fullContent += content;
+            setMessages(prev => prev.map(m => 
+              m.id === assistantId ? { ...m, content: fullContent } : m
+            ));
+          }
+        } catch {
+          buffer = line + "\n" + buffer;
+          break;
+        }
+      }
+    }
+
+    return fullContent;
+  }, [sessionId]);
+
+  const handleSend = async (text?: string) => {
+    const messageText = text || input.trim();
+    if (!messageText || isLoading) return;
+
+    const userMessage: Message = {
+      id: `user_${Date.now()}`,
+      role: "user",
+      content: messageText,
+      timestamp: new Date(),
+    };
+
+    setMessages(prev => [...prev, userMessage]);
+    setInput("");
+    setIsLoading(true);
+
+    try {
+      await streamChat([...messages, userMessage]);
+    } catch (error) {
+      console.error("Chat error:", error);
+      toast.error(error instanceof Error ? error.message : "Failed to send message");
+      // Remove the placeholder assistant message on error
+      setMessages(prev => prev.filter(m => m.role !== "assistant" || m.content !== ""));
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      handleSend();
+    }
+  };
+
+  const clearChat = () => {
+    setMessages([]);
+  };
+
+  // Format markdown-like content
+  const formatContent = (content: string) => {
+    // Simple markdown formatting
+    return content
+      .split("\n")
+      .map((line, i) => {
+        // Headers
+        if (line.startsWith("### ")) {
+          return <h4 key={i} className="text-sm font-semibold text-foreground mt-3 mb-1">{line.slice(4)}</h4>;
+        }
+        if (line.startsWith("## ")) {
+          return <h3 key={i} className="text-base font-semibold text-foreground mt-4 mb-2">{line.slice(3)}</h3>;
+        }
+        if (line.startsWith("# ")) {
+          return <h2 key={i} className="text-lg font-bold text-foreground mt-4 mb-2">{line.slice(2)}</h2>;
+        }
+        // Bold
+        if (line.startsWith("**") && line.endsWith("**")) {
+          return <p key={i} className="font-semibold text-foreground">{line.slice(2, -2)}</p>;
+        }
+        // List items
+        if (line.startsWith("- ")) {
+          return <li key={i} className="ml-4 text-muted-foreground">{line.slice(2)}</li>;
+        }
+        // Links
+        if (line.includes("http")) {
+          const urlMatch = line.match(/(https?:\/\/[^\s]+)/);
+          if (urlMatch) {
+            const url = urlMatch[1];
+            const beforeUrl = line.slice(0, line.indexOf(url));
+            const afterUrl = line.slice(line.indexOf(url) + url.length);
+            return (
+              <p key={i} className="text-muted-foreground">
+                {beforeUrl}
+                <a 
+                  href={url} 
+                  target="_blank" 
+                  rel="noopener noreferrer"
+                  className="text-primary hover:underline inline-flex items-center gap-1"
+                >
+                  {url.length > 50 ? url.slice(0, 50) + "..." : url}
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+                {afterUrl}
+              </p>
+            );
+          }
+        }
+        // Empty lines
+        if (line.trim() === "") {
+          return <br key={i} />;
+        }
+        // Regular text
+        return <p key={i} className="text-muted-foreground">{line}</p>;
+      });
+  };
+
+  return (
+    <div className="flex flex-col h-[600px] glass-card rounded-2xl overflow-hidden">
+      {/* Header */}
+      <div className="flex items-center justify-between px-6 py-4 border-b border-white/10 bg-gradient-to-r from-aurora-1/20 to-aurora-2/20">
+        <div className="flex items-center gap-3">
+          <div className="relative">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-aurora-1 to-aurora-2 flex items-center justify-center">
+              <Terminal className="w-5 h-5 text-white" />
+            </div>
+            <div className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-emerald-500 border-2 border-background flex items-center justify-center">
+              <Sparkles className="w-2 h-2 text-white" />
+            </div>
+          </div>
+          <div>
+            <h3 className="font-semibold text-foreground">DevOps Assistant</h3>
+            <p className="text-xs text-muted-foreground">RAG-powered with 50+ tools knowledge</p>
+          </div>
+        </div>
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={clearChat}
+          className="text-muted-foreground hover:text-foreground"
+        >
+          <Trash2 className="w-4 h-4" />
+        </Button>
+      </div>
+
+      {/* Messages */}
+      <ScrollArea className="flex-1 p-4" ref={scrollRef}>
+        <div className="space-y-4">
+          {messages.length === 0 && (
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="text-center py-8"
+            >
+              <div className="w-16 h-16 mx-auto mb-4 rounded-2xl bg-gradient-to-br from-aurora-1/30 to-aurora-2/30 flex items-center justify-center">
+                <Bot className="w-8 h-8 text-aurora-1" />
+              </div>
+              <h4 className="text-lg font-semibold text-foreground mb-2">
+                Ask me anything about DevOps
+              </h4>
+              <p className="text-sm text-muted-foreground mb-6 max-w-md mx-auto">
+                I have knowledge about 50+ tools including Kubernetes, Docker, Terraform, Jenkins, and more.
+              </p>
+              
+              {/* Suggestion chips */}
+              <div className="flex flex-wrap justify-center gap-2">
+                {SUGGESTIONS.map((suggestion, i) => (
+                  <motion.button
+                    key={suggestion}
+                    initial={{ opacity: 0, scale: 0.9 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    transition={{ delay: i * 0.1 }}
+                    onClick={() => handleSend(suggestion)}
+                    className="px-3 py-1.5 text-xs rounded-full bg-white/5 border border-white/10 text-muted-foreground hover:bg-white/10 hover:text-foreground transition-colors"
+                  >
+                    {suggestion}
+                  </motion.button>
+                ))}
+              </div>
+            </motion.div>
+          )}
+
+          <AnimatePresence mode="popLayout">
+            {messages.map((message) => (
+              <motion.div
+                key={message.id}
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -10 }}
+                className={`flex gap-3 ${message.role === "user" ? "flex-row-reverse" : ""}`}
+              >
+                <div className={`w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 ${
+                  message.role === "user" 
+                    ? "bg-gradient-to-br from-aurora-2 to-aurora-3" 
+                    : "bg-gradient-to-br from-aurora-1 to-aurora-2"
+                }`}>
+                  {message.role === "user" ? (
+                    <User className="w-4 h-4 text-white" />
+                  ) : (
+                    <Bot className="w-4 h-4 text-white" />
+                  )}
+                </div>
+                <div className={`flex-1 max-w-[80%] ${message.role === "user" ? "text-right" : ""}`}>
+                  <div className={`inline-block px-4 py-3 rounded-2xl ${
+                    message.role === "user"
+                      ? "bg-gradient-to-br from-aurora-2/30 to-aurora-3/30 text-foreground"
+                      : "bg-white/5 border border-white/10"
+                  }`}>
+                    {message.role === "user" ? (
+                      <p className="text-sm">{message.content}</p>
+                    ) : message.content ? (
+                      <div className="text-sm space-y-1">
+                        {formatContent(message.content)}
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-2">
+                        <Loader2 className="w-4 h-4 animate-spin text-aurora-1" />
+                        <span className="text-sm text-muted-foreground">Thinking...</span>
+                      </div>
+                    )}
+                  </div>
+                  <p className="text-[10px] text-muted-foreground mt-1 px-2">
+                    {message.timestamp.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                  </p>
+                </div>
+              </motion.div>
+            ))}
+          </AnimatePresence>
+        </div>
+      </ScrollArea>
+
+      {/* Input */}
+      <div className="p-4 border-t border-white/10">
+        <div className="flex gap-2">
+          <div className="flex-1 relative">
+            <textarea
+              ref={inputRef}
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={handleKeyDown}
+              placeholder="Ask about Kubernetes, Docker, CI/CD..."
+              className="w-full px-4 py-3 rounded-xl bg-white/5 border border-white/10 text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-aurora-1/50 resize-none text-sm"
+              rows={1}
+              disabled={isLoading}
+            />
+          </div>
+          <Button
+            onClick={() => handleSend()}
+            disabled={!input.trim() || isLoading}
+            className="bg-gradient-to-r from-aurora-1 to-aurora-2 hover:opacity-90 rounded-xl px-4"
+          >
+            {isLoading ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <Send className="w-4 h-4" />
+            )}
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}

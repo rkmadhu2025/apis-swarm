@@ -2,3 +2,6 @@ project_id = "rrnutkndonwcgavhqfmu"
 
 [functions.elevenlabs-tts]
 verify_jwt = false
+
+[functions.devops-chat]
+verify_jwt = false
