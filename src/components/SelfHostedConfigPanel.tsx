@@ -1,0 +1,342 @@
+import { useState } from "react";
+import { 
+  Settings, 
+  Server, 
+  Cpu, 
+  Mic, 
+  Video, 
+  Activity, 
+  Database,
+  Save,
+  RotateCcw,
+  CheckCircle2,
+  XCircle,
+  Copy,
+  FileCode
+} from "lucide-react";
+import { 
+  loadConfig, 
+  saveConfig, 
+  validateConfig, 
+  DEFAULT_CONFIG,
+  DOCKER_COMPOSE_TEMPLATE,
+  type SelfHostedConfig 
+} from "@/lib/selfHostedConfig";
+import { cn } from "@/lib/utils";
+
+interface ConfigSectionProps {
+  title: string;
+  icon: React.ReactNode;
+  children: React.ReactNode;
+}
+
+function ConfigSection({ title, icon, children }: ConfigSectionProps) {
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center gap-2 text-sm font-medium text-foreground">
+        {icon}
+        {title}
+      </div>
+      <div className="space-y-2 pl-6">
+        {children}
+      </div>
+    </div>
+  );
+}
+
+interface ConfigInputProps {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+  type?: "text" | "password";
+}
+
+function ConfigInput({ label, value, onChange, placeholder, type = "text" }: ConfigInputProps) {
+  return (
+    <div className="flex flex-col gap-1">
+      <label className="text-xs text-muted-foreground">{label}</label>
+      <input
+        type={type}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        className="bg-background border border-border rounded px-3 py-1.5 text-sm font-mono focus:outline-none focus:ring-1 focus:ring-primary"
+      />
+    </div>
+  );
+}
+
+interface ConfigSelectProps {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  options: { value: string; label: string }[];
+}
+
+function ConfigSelect({ label, value, onChange, options }: ConfigSelectProps) {
+  return (
+    <div className="flex flex-col gap-1">
+      <label className="text-xs text-muted-foreground">{label}</label>
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="bg-background border border-border rounded px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-primary"
+      >
+        {options.map(opt => (
+          <option key={opt.value} value={opt.value}>{opt.label}</option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+export function SelfHostedConfigPanel() {
+  const [config, setConfig] = useState<SelfHostedConfig>(loadConfig);
+  const [saved, setSaved] = useState(false);
+  const [showDocker, setShowDocker] = useState(false);
+  
+  const validation = validateConfig(config);
+
+  const handleSave = () => {
+    saveConfig(config);
+    setSaved(true);
+    setTimeout(() => setSaved(false), 2000);
+  };
+
+  const handleReset = () => {
+    setConfig(DEFAULT_CONFIG);
+  };
+
+  const copyDockerCompose = () => {
+    navigator.clipboard.writeText(DOCKER_COMPOSE_TEMPLATE);
+  };
+
+  const updateConfig = <K extends keyof SelfHostedConfig>(
+    section: K,
+    key: keyof SelfHostedConfig[K],
+    value: string
+  ) => {
+    setConfig(prev => ({
+      ...prev,
+      [section]: {
+        ...prev[section],
+        [key]: value,
+      },
+    }));
+  };
+
+  return (
+    <div className="terminal-card">
+      <div className="p-4 border-b border-border flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <Settings className="w-4 h-4 text-primary" />
+          <span className="font-medium text-sm">Self-Hosted Configuration</span>
+        </div>
+        <div className="flex items-center gap-2">
+          {validation.valid ? (
+            <span className="flex items-center gap-1 text-xs text-primary">
+              <CheckCircle2 className="w-3 h-3" /> Valid
+            </span>
+          ) : (
+            <span className="flex items-center gap-1 text-xs text-destructive">
+              <XCircle className="w-3 h-3" /> {validation.errors.length} errors
+            </span>
+          )}
+        </div>
+      </div>
+
+      <div className="p-4 space-y-6 max-h-[500px] overflow-y-auto">
+        {/* n8n Configuration */}
+        <ConfigSection title="n8n Automation" icon={<Server className="w-4 h-4 text-terminal-amber" />}>
+          <ConfigInput
+            label="Base URL"
+            value={config.n8n.baseUrl}
+            onChange={(v) => updateConfig("n8n", "baseUrl", v)}
+            placeholder="http://localhost:5678"
+          />
+          <ConfigInput
+            label="API Key (optional)"
+            value={config.n8n.apiKey || ""}
+            onChange={(v) => updateConfig("n8n", "apiKey", v)}
+            type="password"
+          />
+        </ConfigSection>
+
+        {/* LLM Configuration */}
+        <ConfigSection title="LLM Provider" icon={<Cpu className="w-4 h-4 text-primary" />}>
+          <ConfigSelect
+            label="Provider"
+            value={config.llm.provider}
+            onChange={(v) => updateConfig("llm", "provider", v)}
+            options={[
+              { value: "ollama", label: "Ollama" },
+              { value: "vllm", label: "vLLM" },
+              { value: "localai", label: "LocalAI" },
+              { value: "openai-compatible", label: "OpenAI Compatible" },
+            ]}
+          />
+          <ConfigInput
+            label="Base URL"
+            value={config.llm.baseUrl}
+            onChange={(v) => updateConfig("llm", "baseUrl", v)}
+            placeholder="http://localhost:11434"
+          />
+          <ConfigInput
+            label="Model"
+            value={config.llm.model}
+            onChange={(v) => updateConfig("llm", "model", v)}
+            placeholder="llama3.1:8b"
+          />
+        </ConfigSection>
+
+        {/* Speech Configuration */}
+        <ConfigSection title="Speech (STT/TTS)" icon={<Mic className="w-4 h-4 text-accent" />}>
+          <ConfigSelect
+            label="STT Provider"
+            value={config.speech.sttProvider}
+            onChange={(v) => updateConfig("speech", "sttProvider", v)}
+            options={[
+              { value: "whisper-local", label: "Whisper (Local)" },
+              { value: "whisper-api", label: "Whisper API" },
+              { value: "azure", label: "Azure Speech" },
+              { value: "google", label: "Google Speech" },
+            ]}
+          />
+          <ConfigInput
+            label="STT URL"
+            value={config.speech.sttUrl || ""}
+            onChange={(v) => updateConfig("speech", "sttUrl", v)}
+            placeholder="http://localhost:9000"
+          />
+          <ConfigSelect
+            label="TTS Provider"
+            value={config.speech.ttsProvider}
+            onChange={(v) => updateConfig("speech", "ttsProvider", v)}
+            options={[
+              { value: "piper", label: "Piper" },
+              { value: "coqui", label: "Coqui TTS" },
+              { value: "elevenlabs", label: "ElevenLabs" },
+              { value: "azure", label: "Azure TTS" },
+            ]}
+          />
+        </ConfigSection>
+
+        {/* LiveKit Configuration */}
+        <ConfigSection title="LiveKit" icon={<Video className="w-4 h-4 text-terminal-red" />}>
+          <ConfigInput
+            label="WebSocket URL"
+            value={config.livekit.wsUrl}
+            onChange={(v) => updateConfig("livekit", "wsUrl", v)}
+            placeholder="wss://livekit.local:7880"
+          />
+          <ConfigInput
+            label="API Key"
+            value={config.livekit.apiKey}
+            onChange={(v) => updateConfig("livekit", "apiKey", v)}
+          />
+        </ConfigSection>
+
+        {/* Monitoring Configuration */}
+        <ConfigSection title="Monitoring Stack" icon={<Activity className="w-4 h-4 text-primary" />}>
+          <ConfigInput
+            label="Prometheus URL"
+            value={config.monitoring.prometheusUrl}
+            onChange={(v) => updateConfig("monitoring", "prometheusUrl", v)}
+            placeholder="http://prometheus:9090"
+          />
+          <ConfigInput
+            label="Alertmanager URL"
+            value={config.monitoring.alertmanagerUrl}
+            onChange={(v) => updateConfig("monitoring", "alertmanagerUrl", v)}
+            placeholder="http://alertmanager:9093"
+          />
+          <ConfigInput
+            label="Grafana URL"
+            value={config.monitoring.grafanaUrl}
+            onChange={(v) => updateConfig("monitoring", "grafanaUrl", v)}
+            placeholder="http://grafana:3000"
+          />
+        </ConfigSection>
+
+        {/* Database Configuration */}
+        <ConfigSection title="Database" icon={<Database className="w-4 h-4 text-accent" />}>
+          <ConfigSelect
+            label="Type"
+            value={config.database.type}
+            onChange={(v) => updateConfig("database", "type", v)}
+            options={[
+              { value: "sqlite", label: "SQLite" },
+              { value: "postgres", label: "PostgreSQL" },
+              { value: "mysql", label: "MySQL" },
+            ]}
+          />
+          <ConfigInput
+            label="Connection String"
+            value={config.database.connectionString}
+            onChange={(v) => updateConfig("database", "connectionString", v)}
+            placeholder="./data/devops-agent.db"
+          />
+        </ConfigSection>
+
+        {/* Docker Compose */}
+        <div className="pt-4 border-t border-border">
+          <button
+            onClick={() => setShowDocker(!showDocker)}
+            className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors"
+          >
+            <FileCode className="w-4 h-4" />
+            {showDocker ? "Hide" : "Show"} Docker Compose Template
+          </button>
+          
+          {showDocker && (
+            <div className="mt-3 relative">
+              <button
+                onClick={copyDockerCompose}
+                className="absolute top-2 right-2 p-1.5 bg-muted/50 rounded hover:bg-muted transition-colors"
+                title="Copy to clipboard"
+              >
+                <Copy className="w-4 h-4" />
+              </button>
+              <pre className="bg-background border border-border rounded p-3 text-xs font-mono overflow-x-auto max-h-60 overflow-y-auto">
+                {DOCKER_COMPOSE_TEMPLATE}
+              </pre>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Actions */}
+      <div className="p-4 border-t border-border flex items-center justify-between">
+        <button
+          onClick={handleReset}
+          className="flex items-center gap-2 px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
+        >
+          <RotateCcw className="w-4 h-4" />
+          Reset to Defaults
+        </button>
+        <button
+          onClick={handleSave}
+          className={cn(
+            "flex items-center gap-2 px-4 py-2 rounded text-sm font-medium transition-colors",
+            saved 
+              ? "bg-primary/20 text-primary" 
+              : "bg-primary text-primary-foreground hover:bg-primary/90"
+          )}
+        >
+          {saved ? (
+            <>
+              <CheckCircle2 className="w-4 h-4" />
+              Saved!
+            </>
+          ) : (
+            <>
+              <Save className="w-4 h-4" />
+              Save Configuration
+            </>
+          )}
+        </button>
+      </div>
+    </div>
+  );
+}

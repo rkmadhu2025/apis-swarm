@@ -3,7 +3,6 @@ import {
   Container, 
   GitBranch, 
   Activity, 
-  Shield, 
   Workflow,
   Zap,
   Bot,
@@ -19,7 +18,9 @@ import { ToolBadge } from "@/components/ToolBadge";
 import { AlertAutomationFlow } from "@/components/AlertAutomationFlow";
 import { ArchitectureDiagram } from "@/components/ArchitectureDiagram";
 import { LiveKitRoom } from "@/components/LiveKitRoom";
-import { N8nWorkflow } from "@/components/N8nWorkflow";
+import { N8nWorkflowPanel } from "@/components/N8nWorkflowPanel";
+import { RAGKnowledgePanel } from "@/components/RAGKnowledgePanel";
+import { SelfHostedConfigPanel } from "@/components/SelfHostedConfigPanel";
 
 const CAPABILITIES = [
   {
@@ -121,10 +122,16 @@ export default function Index() {
           </div>
         </div>
 
-        {/* n8n + Architecture Row */}
+        {/* n8n Workflows + RAG Knowledge */}
         <div className="grid lg:grid-cols-2 gap-6 mb-12">
-          <N8nWorkflow />
+          <N8nWorkflowPanel />
+          <RAGKnowledgePanel />
+        </div>
+
+        {/* Architecture + Config */}
+        <div className="grid lg:grid-cols-2 gap-6 mb-12">
           <ArchitectureDiagram />
+          <SelfHostedConfigPanel />
         </div>
 
         {/* System Metrics */}
