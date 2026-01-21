@@ -271,10 +271,10 @@ export function SelfHostedConfigPanel() {
             value={config.speech.sttProvider}
             onChange={(v) => updateConfig("speech", "sttProvider", v)}
             options={[
-              { value: "whisper-local", label: "Whisper (Local)" },
-              { value: "whisper-api", label: "Whisper API" },
+              { value: "whisper-local", label: "Whisper (Local/faster-whisper)" },
+              { value: "whisper-api", label: "Whisper API (OpenAI compatible)" },
+              { value: "deepgram", label: "Deepgram" },
               { value: "azure", label: "Azure Speech" },
-              { value: "google", label: "Google Speech" },
             ]}
           />
           <ConfigInput
@@ -283,16 +283,25 @@ export function SelfHostedConfigPanel() {
             onChange={(v) => updateConfig("speech", "sttUrl", v)}
             placeholder="http://localhost:9000"
           />
+          <p className="text-xs text-muted-foreground pl-1">
+            For faster-whisper-server, use /asr endpoint. For OpenAI compatible, use /v1/audio/transcriptions.
+          </p>
           <ConfigSelect
             label="TTS Provider"
             value={config.speech.ttsProvider}
             onChange={(v) => updateConfig("speech", "ttsProvider", v)}
             options={[
-              { value: "piper", label: "Piper" },
+              { value: "piper", label: "Piper (Local)" },
               { value: "coqui", label: "Coqui TTS" },
               { value: "elevenlabs", label: "ElevenLabs" },
-              { value: "azure", label: "Azure TTS" },
+              { value: "cartesia", label: "Cartesia" },
             ]}
+          />
+          <ConfigInput
+            label="TTS URL"
+            value={config.speech.ttsUrl || ""}
+            onChange={(v) => updateConfig("speech", "ttsUrl", v)}
+            placeholder="http://localhost:5500"
           />
         </ConfigSection>
 
