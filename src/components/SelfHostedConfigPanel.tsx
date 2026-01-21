@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useCallback } from "react";
 import { 
   Settings, 
   Server, 
@@ -12,7 +12,10 @@ import {
   CheckCircle2,
   XCircle,
   Copy,
-  FileCode
+  FileCode,
+  Wifi,
+  WifiOff,
+  RefreshCw
 } from "lucide-react";
 import { 
   loadConfig, 
@@ -22,7 +25,9 @@ import {
   DOCKER_COMPOSE_TEMPLATE,
   type SelfHostedConfig 
 } from "@/lib/selfHostedConfig";
+import { testN8nConnection, type N8nConnectionStatus } from "@/lib/n8nService";
 import { cn } from "@/lib/utils";
+import { toast } from "sonner";
 
 interface ConfigSectionProps {
   title: string;
@@ -95,9 +100,25 @@ export function SelfHostedConfigPanel() {
   const [config, setConfig] = useState<SelfHostedConfig>(loadConfig);
   const [saved, setSaved] = useState(false);
   const [showDocker, setShowDocker] = useState(false);
+  const [n8nStatus, setN8nStatus] = useState<N8nConnectionStatus | null>(null);
+  const [isTestingN8n, setIsTestingN8n] = useState(false);
   
   const validation = validateConfig(config);
 
+  const testN8n = useCallback(async () => {
+    setIsTestingN8n(true);
+    // Save current config first so test uses it
+    saveConfig(config);
+    const status = await testN8nConnection();
+    setN8nStatus(status);
+    setIsTestingN8n(false);
+    
+    if (status.connected) {
+      toast.success(`Connected to n8n${status.version ? ` v${status.version}` : ""}`);
+    } else {
+      toast.error(status.error || "Failed to connect to n8n");
+    }
+  }, [config]);
   const handleSave = () => {
     saveConfig(config);
     setSaved(true);
@@ -155,12 +176,65 @@ export function SelfHostedConfigPanel() {
             onChange={(v) => updateConfig("n8n", "baseUrl", v)}
             placeholder="http://localhost:5678"
           />
-          <ConfigInput
-            label="API Key (optional)"
-            value={config.n8n.apiKey || ""}
-            onChange={(v) => updateConfig("n8n", "apiKey", v)}
-            type="password"
+          <ConfigSelect
+            label="Authentication"
+            value={config.n8n.authType}
+            onChange={(v) => updateConfig("n8n", "authType", v)}
+            options={[
+              { value: "none", label: "No Authentication" },
+              { value: "apikey", label: "API Key (Bearer Token)" },
+              { value: "basic", label: "Basic Auth" },
+            ]}
           />
+          {config.n8n.authType === "apikey" && (
+            <ConfigInput
+              label="API Key"
+              value={config.n8n.apiKey || ""}
+              onChange={(v) => updateConfig("n8n", "apiKey", v)}
+              type="password"
+              placeholder="your-n8n-api-key"
+            />
+          )}
+          
+          {/* Test Connection Button */}
+          <div className="flex items-center gap-3 pt-2">
+            <button
+              onClick={testN8n}
+              disabled={isTestingN8n}
+              className="flex items-center gap-2 px-3 py-1.5 bg-terminal-amber/20 text-terminal-amber rounded text-xs font-medium hover:bg-terminal-amber/30 transition-colors disabled:opacity-50"
+            >
+              {isTestingN8n ? (
+                <>
+                  <RefreshCw className="w-3 h-3 animate-spin" />
+                  Testing...
+                </>
+              ) : (
+                <>
+                  <Wifi className="w-3 h-3" />
+                  Test Connection
+                </>
+              )}
+            </button>
+            
+            {n8nStatus && (
+              <span className={cn(
+                "flex items-center gap-1 text-xs",
+                n8nStatus.connected ? "text-primary" : "text-destructive"
+              )}>
+                {n8nStatus.connected ? (
+                  <>
+                    <CheckCircle2 className="w-3 h-3" />
+                    Connected{n8nStatus.version && ` (v${n8nStatus.version})`}
+                  </>
+                ) : (
+                  <>
+                    <WifiOff className="w-3 h-3" />
+                    {n8nStatus.error}
+                  </>
+                )}
+              </span>
+            )}
+          </div>
         </ConfigSection>
 
         {/* LLM Configuration */}
