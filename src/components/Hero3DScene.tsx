@@ -48,8 +48,19 @@ function FloatingShape({
   const originalPosition = useRef(new THREE.Vector3(...position));
   const currentPosition = useRef(new THREE.Vector3(...position));
   const targetPosition = useRef(new THREE.Vector3(...position));
+  
+  // Click animation state
+  const [isClicked, setIsClicked] = useState(false);
+  const clickTime = useRef(0);
+  const baseScale = useRef(1);
+  const currentScale = useRef(1);
 
-  useFrame((state) => {
+  const handleClick = () => {
+    setIsClicked(true);
+    clickTime.current = 0;
+  };
+
+  useFrame((state, delta) => {
     if (meshRef.current) {
       // Rotate based on time
       meshRef.current.rotation.x = state.clock.elapsedTime * 0.1 * speed;
@@ -76,10 +87,30 @@ function FloatingShape({
       // Add subtle rotation based on mouse
       groupRef.current.rotation.x = mouseState.y * 0.1 * mouseInfluence;
       groupRef.current.rotation.y = mouseState.x * 0.1 * mouseInfluence;
+      
+      // Click pulse animation
+      if (isClicked) {
+        clickTime.current += delta;
+        
+        // Pulse animation: quick scale up then bounce back
+        const pulseProgress = clickTime.current * 4; // Speed of animation
+        
+        if (pulseProgress < Math.PI * 2) {
+          // Elastic pulse effect
+          const elasticScale = 1 + Math.sin(pulseProgress) * 0.4 * Math.exp(-pulseProgress * 0.3);
+          currentScale.current = elasticScale;
+          groupRef.current.scale.setScalar(currentScale.current);
+        } else {
+          // Animation complete
+          setIsClicked(false);
+          currentScale.current = 1;
+          groupRef.current.scale.setScalar(1);
+        }
+      }
     }
   });
 
-  const ShapeComponent = useMemo(() => {
+  const renderShape = () => {
     switch (shape) {
       case "sphere":
         return (
@@ -137,7 +168,7 @@ function FloatingShape({
       default:
         return null;
     }
-  }, [shape, size, color, distort]);
+  };
 
   return (
     <Float
@@ -145,8 +176,13 @@ function FloatingShape({
       rotationIntensity={rotationIntensity}
       floatIntensity={floatIntensity}
     >
-      <group ref={groupRef}>
-        {ShapeComponent}
+      <group 
+        ref={groupRef} 
+        onClick={handleClick}
+        onPointerOver={() => { document.body.style.cursor = 'pointer'; }}
+        onPointerOut={() => { document.body.style.cursor = 'auto'; }}
+      >
+        {renderShape()}
       </group>
     </Float>
   );
