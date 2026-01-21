@@ -135,6 +135,10 @@
   .animate-glow-pulse {
     animation: glow-pulse 2s ease-in-out infinite;
   }
+
+  .animate-voice-wave {
+    animation: voice-wave 0.5s ease-in-out infinite;
+  }
 }
 
 @keyframes float {
@@ -176,6 +180,15 @@
   }
   51%, 100% {
     opacity: 0;
+  }
+}
+
+@keyframes voice-wave {
+  0%, 100% {
+    transform: scaleY(0.3);
+  }
+  50% {
+    transform: scaleY(1);
   }
 }
 
