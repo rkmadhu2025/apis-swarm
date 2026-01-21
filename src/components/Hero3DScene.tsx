@@ -1,7 +1,19 @@
-import { useRef, useMemo, useState, useEffect } from "react";
+import { useRef, useState, useEffect, useMemo } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Float, MeshDistortMaterial, MeshWobbleMaterial, Sphere, Torus, Icosahedron, Octahedron } from "@react-three/drei";
 import * as THREE from "three";
+
+// Aurora color palette for transitions
+const AURORA_COLORS = [
+  "#00f5d4", // Cyan
+  "#7b61ff", // Purple
+  "#00bbf9", // Blue
+  "#f72585", // Pink
+  "#4cc9f0", // Light blue
+  "#f5a623", // Orange
+  "#10b981", // Emerald
+  "#8b5cf6", // Violet
+];
 
 // Global mouse state for sharing between components
 const mouseState = { x: 0, y: 0 };
@@ -52,12 +64,25 @@ function FloatingShape({
   // Click animation state
   const [isClicked, setIsClicked] = useState(false);
   const clickTime = useRef(0);
-  const baseScale = useRef(1);
   const currentScale = useRef(1);
+  
+  // Color transition state
+  const [colorIndex, setColorIndex] = useState(() => 
+    AURORA_COLORS.indexOf(color) >= 0 ? AURORA_COLORS.indexOf(color) : 0
+  );
+  const currentColor = useRef(new THREE.Color(color));
+  const targetColor = useRef(new THREE.Color(color));
+  const isTransitioning = useRef(false);
 
   const handleClick = () => {
     setIsClicked(true);
     clickTime.current = 0;
+    
+    // Cycle to next aurora color
+    const nextIndex = (colorIndex + 1) % AURORA_COLORS.length;
+    setColorIndex(nextIndex);
+    targetColor.current.set(AURORA_COLORS[nextIndex]);
+    isTransitioning.current = true;
   };
 
   useFrame((state, delta) => {
@@ -65,6 +90,24 @@ function FloatingShape({
       // Rotate based on time
       meshRef.current.rotation.x = state.clock.elapsedTime * 0.1 * speed;
       meshRef.current.rotation.y = state.clock.elapsedTime * 0.15 * speed;
+      
+      // Smooth color transition
+      if (isTransitioning.current) {
+        currentColor.current.lerp(targetColor.current, 0.08);
+        
+        // Update material color
+        const material = meshRef.current.material as THREE.MeshStandardMaterial;
+        if (material && material.color) {
+          material.color.copy(currentColor.current);
+        }
+        
+        // Check if transition is complete
+        const colorDistance = currentColor.current.getHex() - targetColor.current.getHex();
+        if (Math.abs(colorDistance) < 100) {
+          isTransitioning.current = false;
+          currentColor.current.copy(targetColor.current);
+        }
+      }
     }
     
     if (groupRef.current) {
