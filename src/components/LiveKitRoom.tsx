@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { 
   Video, 
   VideoOff,
@@ -18,7 +18,8 @@ import {
   Clock,
   Globe,
   Volume2,
-  VolumeX
+  VolumeX,
+  Sparkles
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
@@ -37,7 +38,9 @@ import {
 } from "@/lib/aiRoomService";
 import { sendIncidentNotification } from "@/lib/notificationService";
 import { loadConfig } from "@/lib/selfHostedConfig";
-import { testPiperConnection, stopSpeaking } from "@/lib/piperService";
+import { testTTSConnection, stopTTS, getCurrentProvider, type TTSProviderStatus } from "@/lib/ttsProviderService";
+import { VoiceWaveform } from "@/components/VoiceWaveform";
+import { TTSProviderSelector } from "@/components/TTSProviderSelector";
 
 interface LiveKitRoomProps {
   incidentId?: string;
@@ -65,7 +68,8 @@ export function LiveKitRoom({
   const [roomDuration, setRoomDuration] = useState(0);
   const [ttsEnabled, setTtsEnabled] = useState(true);
   const [aiSpeaking, setAiSpeaking] = useState(false);
-  const [piperStatus, setPiperStatus] = useState<{ connected: boolean; error?: string } | null>(null);
+  const [ttsStatus, setTtsStatus] = useState<TTSProviderStatus | null>(null);
+  const [audioVisualization, setAudioVisualization] = useState<Uint8Array | undefined>();
   
   const config = loadConfig();
   const roomUrl = `${window.location.origin}/room/${incidentId}`;
@@ -83,8 +87,8 @@ export function LiveKitRoom({
     };
     measureLatency();
     
-    // Test Piper TTS
-    testPiperConnection().then(setPiperStatus);
+    // Test TTS provider
+    testTTSConnection().then(setTtsStatus);
   }, []);
 
   // Room duration timer
@@ -152,7 +156,7 @@ export function LiveKitRoom({
       onAISpeaking: (speaking) => {
         setAiSpeaking(speaking);
       },
-      ttsEnabled: ttsEnabled && piperStatus?.connected,
+      ttsEnabled: ttsEnabled && ttsStatus?.connected,
     });
 
     const connected = await manager.connect(
@@ -283,9 +287,17 @@ export function LiveKitRoom({
         </div>
 
         {showSettings && (
-          <div className="bg-muted/30 rounded-lg p-3 mb-4 text-xs space-y-1">
-            <p><span className="text-muted-foreground">LiveKit URL:</span> {config.livekit.wsUrl || "Not set"}</p>
-            <p><span className="text-muted-foreground">API Key:</span> {config.livekit.apiKey ? "••••••••" : "Not set"}</p>
+          <div className="bg-muted/30 rounded-lg p-3 mb-4 space-y-3">
+            <div className="text-xs space-y-1">
+              <p><span className="text-muted-foreground">LiveKit URL:</span> {config.livekit.wsUrl || "Not set"}</p>
+              <p><span className="text-muted-foreground">API Key:</span> {config.livekit.apiKey ? "••••••••" : "Not set"}</p>
+            </div>
+            <div className="border-t border-border pt-3">
+              <TTSProviderSelector 
+                compact 
+                onProviderChange={() => testTTSConnection().then(setTtsStatus)} 
+              />
+            </div>
           </div>
         )}
 
@@ -443,37 +455,48 @@ export function LiveKitRoom({
               ? "bg-primary/20 border-primary/40 ring-2 ring-primary/30" 
               : "bg-primary/10 border-primary/20"
           )}>
-            <div className="flex items-center justify-between mb-1">
-              <p className="text-xs text-primary flex items-center gap-1">
+            <div className="flex items-center justify-between mb-2">
+              <p className="text-xs text-primary flex items-center gap-2">
                 <Bot className="w-3 h-3" />
                 AI Assistant
-                {aiSpeaking && (
-                  <span className="ml-1 flex items-center gap-1 text-[10px] bg-primary/30 px-1.5 py-0.5 rounded">
-                    <Volume2 className="w-3 h-3 animate-pulse" />
-                    Speaking...
+                {ttsStatus?.provider === "elevenlabs" && (
+                  <span className="px-1 py-0.5 bg-accent/20 text-accent rounded text-[8px] font-semibold flex items-center gap-1">
+                    <Sparkles className="w-2 h-2" />
+                    HD
                   </span>
                 )}
               </p>
-              {piperStatus?.connected && (
-                <button
-                  onClick={() => {
-                    if (ttsEnabled) {
-                      stopSpeaking();
-                    }
-                    setTtsEnabled(!ttsEnabled);
-                    const aiService = getAIRoomService();
-                    aiService.setTTSEnabled(!ttsEnabled);
-                    toast.info(ttsEnabled ? "AI voice muted" : "AI voice enabled");
-                  }}
-                  className={cn(
-                    "p-1 rounded transition-colors",
-                    ttsEnabled ? "text-primary hover:bg-primary/20" : "text-muted-foreground hover:bg-muted"
-                  )}
-                  title={ttsEnabled ? "Mute AI voice" : "Enable AI voice"}
-                >
-                  {ttsEnabled ? <Volume2 className="w-3 h-3" /> : <VolumeX className="w-3 h-3" />}
-                </button>
-              )}
+              <div className="flex items-center gap-2">
+                {aiSpeaking && (
+                  <VoiceWaveform 
+                    audioData={audioVisualization}
+                    isActive={true}
+                    variant="bars"
+                    size="sm"
+                    color="primary"
+                  />
+                )}
+                {ttsStatus?.connected && (
+                  <button
+                    onClick={() => {
+                      if (ttsEnabled) {
+                        stopTTS();
+                      }
+                      setTtsEnabled(!ttsEnabled);
+                      const aiService = getAIRoomService();
+                      aiService.setTTSEnabled(!ttsEnabled);
+                      toast.info(ttsEnabled ? "AI voice muted" : "AI voice enabled");
+                    }}
+                    className={cn(
+                      "p-1 rounded transition-colors",
+                      ttsEnabled ? "text-primary hover:bg-primary/20" : "text-muted-foreground hover:bg-muted"
+                    )}
+                    title={ttsEnabled ? "Mute AI voice" : "Enable AI voice"}
+                  >
+                    {ttsEnabled ? <Volume2 className="w-3 h-3" /> : <VolumeX className="w-3 h-3" />}
+                  </button>
+                )}
+              </div>
             </div>
             <p className="text-sm text-foreground">
               {aiResponses[aiResponses.length - 1]?.text}
@@ -494,12 +517,20 @@ export function LiveKitRoom({
         
         {aiResponses.length === 0 && transcriptions.length === 0 && (
           <div className="bg-muted/30 rounded-lg p-3">
-            <div className="flex items-center justify-between mb-1">
-              <p className="text-xs text-muted-foreground">AI Agent:</p>
-              {piperStatus?.connected ? (
+            <div className="flex items-center justify-between mb-2">
+              <p className="text-xs text-muted-foreground flex items-center gap-2">
+                AI Agent
+                {ttsStatus?.provider === "elevenlabs" && (
+                  <span className="px-1 py-0.5 bg-accent/20 text-accent rounded text-[8px] font-semibold flex items-center gap-1">
+                    <Sparkles className="w-2 h-2" />
+                    ElevenLabs
+                  </span>
+                )}
+              </p>
+              {ttsStatus?.connected ? (
                 <span className="text-[10px] text-primary flex items-center gap-1">
                   <Volume2 className="w-3 h-3" />
-                  TTS Ready
+                  {ttsStatus.quality === "high" ? "HD Voice Ready" : "TTS Ready"}
                 </span>
               ) : (
                 <span className="text-[10px] text-muted-foreground flex items-center gap-1">
