@@ -16,7 +16,9 @@ import {
   Wifi,
   WifiOff,
   RefreshCw,
-  Zap
+  Zap,
+  MessageSquare,
+  Phone
 } from "lucide-react";
 import { 
   loadConfig, 
@@ -318,6 +320,41 @@ export function SelfHostedConfigPanel() {
             label="API Key"
             value={config.livekit.apiKey}
             onChange={(v) => updateConfig("livekit", "apiKey", v)}
+          />
+          <ConfigInput
+            label="API Secret"
+            value={config.livekit.apiSecret || ""}
+            onChange={(v) => updateConfig("livekit", "apiSecret", v)}
+            type="password"
+            placeholder="For token generation"
+          />
+        </ConfigSection>
+
+        {/* Notifications Configuration */}
+        <ConfigSection title="Teams & WhatsApp" icon={<MessageSquare className="w-4 h-4 text-accent" />}>
+          <ConfigInput
+            label="Teams Webhook URL"
+            value={config.notifications?.teamsWebhookUrl || ""}
+            onChange={(v) => updateConfig("notifications", "teamsWebhookUrl", v)}
+            placeholder="https://outlook.office.com/webhook/..."
+          />
+          <ConfigInput
+            label="WhatsApp API URL"
+            value={config.notifications?.whatsappApiUrl || ""}
+            onChange={(v) => updateConfig("notifications", "whatsappApiUrl", v)}
+            placeholder="https://graph.facebook.com/v18.0/..."
+          />
+          <ConfigInput
+            label="WhatsApp API Key"
+            value={config.notifications?.whatsappApiKey || ""}
+            onChange={(v) => updateConfig("notifications", "whatsappApiKey", v)}
+            type="password"
+          />
+          <ConfigInput
+            label="WhatsApp From Number"
+            value={config.notifications?.whatsappFromNumber || ""}
+            onChange={(v) => updateConfig("notifications", "whatsappFromNumber", v)}
+            placeholder="+1234567890"
           />
         </ConfigSection>
 

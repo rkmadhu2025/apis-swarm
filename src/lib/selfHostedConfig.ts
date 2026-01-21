@@ -55,6 +55,14 @@ export interface SelfHostedConfig {
     type: "sqlite" | "postgres" | "mysql";
     connectionString: string;
   };
+  
+  // Notifications Configuration (Teams, WhatsApp)
+  notifications: {
+    teamsWebhookUrl?: string;
+    whatsappApiUrl?: string;
+    whatsappApiKey?: string;
+    whatsappFromNumber?: string;
+  };
 }
 
 // Default configuration for on-prem deployment
@@ -91,6 +99,12 @@ export const DEFAULT_CONFIG: SelfHostedConfig = {
   database: {
     type: "sqlite",
     connectionString: "./data/devops-agent.db",
+  },
+  notifications: {
+    teamsWebhookUrl: "",
+    whatsappApiUrl: "",
+    whatsappApiKey: "",
+    whatsappFromNumber: "",
   },
 };
 
