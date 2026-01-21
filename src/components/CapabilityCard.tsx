@@ -17,9 +17,15 @@ export function CapabilityCard({
   accentColor = "green" 
 }: CapabilityCardProps) {
   const accentClasses = {
-    green: "border-primary/30 hover:border-primary/60",
-    cyan: "border-accent/30 hover:border-accent/60",
-    amber: "border-terminal-amber/30 hover:border-terminal-amber/60",
+    green: "hover:border-primary/40 group-hover:shadow-[0_0_40px_hsl(var(--primary)/0.15)]",
+    cyan: "hover:border-accent/40 group-hover:shadow-[0_0_40px_hsl(var(--accent)/0.15)]",
+    amber: "hover:border-terminal-amber/40 group-hover:shadow-[0_0_40px_hsl(var(--terminal-amber)/0.15)]",
+  };
+
+  const iconBgClasses = {
+    green: "bg-gradient-to-br from-primary/20 to-primary/5 border-primary/20 group-hover:border-primary/40",
+    cyan: "bg-gradient-to-br from-accent/20 to-accent/5 border-accent/20 group-hover:border-accent/40",
+    amber: "bg-gradient-to-br from-terminal-amber/20 to-terminal-amber/5 border-terminal-amber/20 group-hover:border-terminal-amber/40",
   };
 
   const iconClasses = {
@@ -30,27 +36,42 @@ export function CapabilityCard({
 
   return (
     <div className={cn(
-      "terminal-card p-6 transition-all duration-300",
-      "hover:bg-card/80 group",
+      "group premium-card p-6 cursor-default",
       accentClasses[accentColor]
     )}>
-      <div className="flex items-start gap-4">
+      <div className="flex items-start gap-5">
         <div className={cn(
-          "p-3 rounded-lg bg-muted/50",
-          "group-hover:bg-muted transition-colors"
+          "relative p-4 rounded-2xl border transition-all duration-300",
+          iconBgClasses[accentColor]
         )}>
-          <Icon className={cn("w-6 h-6", iconClasses[accentColor])} />
+          <Icon className={cn("w-6 h-6 relative z-10", iconClasses[accentColor])} />
+          {/* Glow effect on hover */}
+          <div className={cn(
+            "absolute inset-0 rounded-2xl blur-xl opacity-0 group-hover:opacity-50 transition-opacity duration-500",
+            accentColor === "green" ? "bg-primary/30" :
+            accentColor === "cyan" ? "bg-accent/30" :
+            "bg-terminal-amber/30"
+          )} />
         </div>
         
         <div className="flex-1 min-w-0">
-          <h3 className="font-semibold text-foreground mb-1">{title}</h3>
-          <p className="text-sm text-muted-foreground mb-3">{description}</p>
+          <h3 className="font-semibold text-lg text-foreground mb-2 group-hover:text-primary transition-colors duration-300">
+            {title}
+          </h3>
+          <p className="text-sm text-muted-foreground mb-4 leading-relaxed">
+            {description}
+          </p>
           
           <div className="flex flex-wrap gap-2">
-            {tools.map((tool) => (
+            {tools.map((tool, i) => (
               <span 
                 key={tool}
-                className="px-2 py-1 text-xs font-mono bg-muted rounded text-muted-foreground"
+                className={cn(
+                  "px-3 py-1.5 text-xs font-mono rounded-lg transition-all duration-300",
+                  "bg-muted/50 border border-border/50 text-muted-foreground",
+                  "hover:border-primary/30 hover:text-foreground hover:bg-muted"
+                )}
+                style={{ animationDelay: `${i * 50}ms` }}
               >
                 {tool}
               </span>
