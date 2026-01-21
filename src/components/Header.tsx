@@ -14,7 +14,7 @@ export function Header() {
           </div>
           <div>
             <h1 className="font-semibold text-lg text-foreground flex items-center gap-3">
-              <span className="gradient-text-static">LinkedEye-FinSpot</span>
+              <span className="gradient-text-static">NexusOps<span className="text-primary">.</span>AI</span>
               <span className="text-[10px] font-mono px-2.5 py-1 bg-gradient-to-r from-primary/20 to-aurora-2/20 text-primary rounded-full border border-primary/20">
                 v2.0
               </span>

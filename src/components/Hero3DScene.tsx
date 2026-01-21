@@ -2,6 +2,7 @@ import { useRef, useState, useEffect, useMemo, useCallback } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Float, MeshDistortMaterial, MeshWobbleMaterial, Sphere, Torus, Icosahedron, Octahedron } from "@react-three/drei";
 import * as THREE from "three";
+import { playShapeClickSound, playHoverSound, initAudio } from "@/lib/audioEffects";
 
 // Aurora color palette for transitions
 const AURORA_COLORS = [
@@ -254,6 +255,9 @@ function FloatingShape({
     targetColor.current.set(AURORA_COLORS[nextIndex]);
     isTransitioning.current = true;
     
+    // Play sound effect with color-based variation
+    playShapeClickSound(nextIndex);
+    
     // Spawn particle burst at shape position
     if (groupRef.current) {
       const worldPos = new THREE.Vector3();
@@ -261,6 +265,15 @@ function FloatingShape({
       createParticleBurst(worldPos, AURORA_COLORS[nextIndex]);
     }
   }, [colorIndex]);
+  
+  const handlePointerOver = useCallback(() => {
+    document.body.style.cursor = 'pointer';
+    playHoverSound();
+  }, []);
+  
+  const handlePointerOut = useCallback(() => {
+    document.body.style.cursor = 'auto';
+  }, []);
 
   useFrame((state, delta) => {
     if (meshRef.current) {
@@ -399,8 +412,8 @@ function FloatingShape({
       <group 
         ref={groupRef} 
         onClick={handleClick}
-        onPointerOver={() => { document.body.style.cursor = 'pointer'; }}
-        onPointerOut={() => { document.body.style.cursor = 'auto'; }}
+        onPointerOver={handlePointerOver}
+        onPointerOut={handlePointerOut}
       >
         {renderShape()}
       </group>
@@ -541,6 +554,23 @@ function Scene() {
 }
 
 export function Hero3DScene() {
+  // Initialize audio context on first render (requires user interaction)
+  useEffect(() => {
+    const handleFirstInteraction = () => {
+      initAudio();
+      window.removeEventListener('click', handleFirstInteraction);
+      window.removeEventListener('touchstart', handleFirstInteraction);
+    };
+    
+    window.addEventListener('click', handleFirstInteraction);
+    window.addEventListener('touchstart', handleFirstInteraction);
+    
+    return () => {
+      window.removeEventListener('click', handleFirstInteraction);
+      window.removeEventListener('touchstart', handleFirstInteraction);
+    };
+  }, []);
+
   return (
     <div className="absolute inset-0 -z-10">
       <Canvas

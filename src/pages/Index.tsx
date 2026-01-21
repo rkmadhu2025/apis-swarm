@@ -351,7 +351,7 @@ export default function Index() {
                   viewport={{ once: true }}
                   transition={{ duration: 0.5 }}
                 >
-                  <p className="font-medium text-foreground">LinkedEye-FinSpot Enterprise ITSM Platform</p>
+                  <p className="font-medium text-foreground">NexusOps<span className="text-primary">.</span>AI — Intelligent Infrastructure Platform</p>
                   <p className="text-sm text-muted-foreground mt-1">
                     Version 2.0 • Built with <span className="text-primary">♥</span> for DevOps teams
                   </p>
