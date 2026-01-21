@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { 
   Cloud, 
   Container, 
@@ -9,7 +10,8 @@ import {
   Video,
   Server,
   ArrowRight,
-  Mic
+  Mic,
+  Loader2
 } from "lucide-react";
 import { motion } from "framer-motion";
 import { Header } from "@/components/Header";
@@ -26,6 +28,15 @@ import { RAGKnowledgePanel } from "@/components/RAGKnowledgePanel";
 import { SelfHostedConfigPanel } from "@/components/SelfHostedConfigPanel";
 import { Hero3DScene } from "@/components/Hero3DScene";
 import { PageTransition, ScrollReveal, StaggerContainer, StaggerItem } from "@/components/animations";
+import {
+  SystemMetricsSkeleton,
+  IncidentPanelSkeleton,
+  VoiceChatSkeleton,
+  CapabilityCardGridSkeleton,
+  LiveKitRoomSkeleton,
+  N8nWorkflowPanelSkeleton,
+  RAGKnowledgePanelSkeleton,
+} from "@/components/skeletons";
 
 const CAPABILITIES = [
   {
@@ -75,6 +86,8 @@ const FEATURES = [
 ];
 
 export default function Index() {
+  const [showSkeletons, setShowSkeletons] = useState(false);
+  
   return (
     <PageTransition>
       <div className="min-h-screen bg-background mesh-bg noise-overlay">
@@ -87,6 +100,17 @@ export default function Index() {
         
         {/* Grid pattern overlay */}
         <div className="fixed inset-0 grid-pattern opacity-50 pointer-events-none" />
+        
+        {/* Loading State Demo Toggle */}
+        <motion.button
+          onClick={() => setShowSkeletons(!showSkeletons)}
+          className="fixed bottom-6 right-6 z-50 flex items-center gap-2 px-4 py-2 bg-muted/80 backdrop-blur-sm border border-border rounded-full text-sm font-medium text-muted-foreground hover:text-foreground hover:border-primary/30 transition-all"
+          whileHover={{ scale: 1.05 }}
+          whileTap={{ scale: 0.95 }}
+        >
+          <Loader2 className={`w-4 h-4 ${showSkeletons ? "animate-spin text-primary" : ""}`} />
+          {showSkeletons ? "Hide Skeletons" : "Preview Skeletons"}
+        </motion.button>
         
         <Header />
 
@@ -190,15 +214,15 @@ export default function Index() {
           {/* Main Content Grid */}
           <div className="grid lg:grid-cols-3 gap-8 mb-16">
             <ScrollReveal animation="slideLeft" className="lg:col-span-2">
-              <VoiceChat />
+              {showSkeletons ? <VoiceChatSkeleton /> : <VoiceChat />}
             </ScrollReveal>
 
             <div className="space-y-6">
               <ScrollReveal animation="slideRight" delay={0.1}>
-                <LiveKitRoom />
+                {showSkeletons ? <LiveKitRoomSkeleton /> : <LiveKitRoom />}
               </ScrollReveal>
               <ScrollReveal animation="slideRight" delay={0.2}>
-                <IncidentPanel />
+                {showSkeletons ? <IncidentPanelSkeleton /> : <IncidentPanel />}
               </ScrollReveal>
             </div>
           </div>
@@ -206,10 +230,10 @@ export default function Index() {
           {/* n8n Workflows + RAG Knowledge */}
           <div className="grid lg:grid-cols-2 gap-8 mb-16">
             <ScrollReveal animation="slideUp" delay={0.1}>
-              <N8nWorkflowPanel />
+              {showSkeletons ? <N8nWorkflowPanelSkeleton /> : <N8nWorkflowPanel />}
             </ScrollReveal>
             <ScrollReveal animation="slideUp" delay={0.2}>
-              <RAGKnowledgePanel />
+              {showSkeletons ? <RAGKnowledgePanelSkeleton /> : <RAGKnowledgePanel />}
             </ScrollReveal>
           </div>
 
@@ -226,7 +250,7 @@ export default function Index() {
           {/* System Metrics */}
           <ScrollReveal animation="blur" delay={0.1}>
             <div className="mb-16">
-              <SystemMetrics />
+              {showSkeletons ? <SystemMetricsSkeleton /> : <SystemMetrics />}
             </div>
           </ScrollReveal>
 
@@ -244,19 +268,23 @@ export default function Index() {
               </div>
             </ScrollReveal>
 
-            <StaggerContainer className="grid md:grid-cols-2 gap-6" staggerDelay={0.15}>
-              {CAPABILITIES.map((cap) => (
-                <StaggerItem key={cap.title}>
-                  <CapabilityCard
-                    icon={cap.icon}
-                    title={cap.title}
-                    description={cap.description}
-                    tools={cap.tools}
-                    accentColor={cap.accentColor}
-                  />
-                </StaggerItem>
-              ))}
-            </StaggerContainer>
+            {showSkeletons ? (
+              <CapabilityCardGridSkeleton count={4} />
+            ) : (
+              <StaggerContainer className="grid md:grid-cols-2 gap-6" staggerDelay={0.15}>
+                {CAPABILITIES.map((cap) => (
+                  <StaggerItem key={cap.title}>
+                    <CapabilityCard
+                      icon={cap.icon}
+                      title={cap.title}
+                      description={cap.description}
+                      tools={cap.tools}
+                      accentColor={cap.accentColor}
+                    />
+                  </StaggerItem>
+                ))}
+              </StaggerContainer>
+            )}
           </section>
 
           {/* Features Bar */}
