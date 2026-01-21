@@ -14,7 +14,69 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      chat_messages: {
+        Row: {
+          content: string
+          created_at: string
+          id: string
+          role: string
+          session_id: string
+        }
+        Insert: {
+          content: string
+          created_at?: string
+          id?: string
+          role: string
+          session_id: string
+        }
+        Update: {
+          content?: string
+          created_at?: string
+          id?: string
+          role?: string
+          session_id?: string
+        }
+        Relationships: []
+      }
+      devops_tools: {
+        Row: {
+          category: string
+          created_at: string
+          description: string | null
+          hosting: string | null
+          id: string
+          official_url: string | null
+          sub_category: string | null
+          tech_type: string | null
+          tool_name: string
+          vendor: string | null
+        }
+        Insert: {
+          category: string
+          created_at?: string
+          description?: string | null
+          hosting?: string | null
+          id?: string
+          official_url?: string | null
+          sub_category?: string | null
+          tech_type?: string | null
+          tool_name: string
+          vendor?: string | null
+        }
+        Update: {
+          category?: string
+          created_at?: string
+          description?: string | null
+          hosting?: string | null
+          id?: string
+          official_url?: string | null
+          sub_category?: string | null
+          tech_type?: string | null
+          tool_name?: string
+          vendor?: string | null
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
