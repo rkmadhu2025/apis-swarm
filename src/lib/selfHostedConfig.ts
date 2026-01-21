@@ -6,6 +6,11 @@ export interface SelfHostedConfig {
     baseUrl: string;
     webhookPath: string;
     apiKey?: string;
+    authType: "none" | "apikey" | "basic";
+    basicAuth?: {
+      username: string;
+      password: string;
+    };
   };
   
   // LLM Configuration (self-hosted)
@@ -50,6 +55,7 @@ export const DEFAULT_CONFIG: SelfHostedConfig = {
   n8n: {
     baseUrl: "http://localhost:5678",
     webhookPath: "/webhook",
+    authType: "none",
   },
   llm: {
     provider: "ollama",

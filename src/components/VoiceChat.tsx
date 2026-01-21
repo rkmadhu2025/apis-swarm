@@ -1,10 +1,12 @@
 import { useState, useCallback, useRef } from "react";
 import { VoiceButton } from "./VoiceButton";
 import { ChatMessage } from "./ChatMessage";
-import { Send, Sparkles, Database, Search, Settings2 } from "lucide-react";
+import { Send, Sparkles, Database, Search, Workflow } from "lucide-react";
 import { searchKnowledgeBase, getRAGContext, type KnowledgeChunk } from "@/lib/knowledgeBase";
-import { parseVoiceCommand, executeWorkflow, type WorkflowExecution } from "@/lib/n8nWorkflows";
+import { parseVoiceCommand, type WorkflowExecution } from "@/lib/n8nWorkflows";
+import { executeN8nWorkflow, saveExecution } from "@/lib/n8nService";
 import { loadConfig } from "@/lib/selfHostedConfig";
+import { toast } from "sonner";
 
 interface Message {
   id: string;
@@ -171,15 +173,30 @@ export function VoiceChat() {
     // Check if this is a workflow command
     const workflowMatch = parseVoiceCommand(text);
     let workflowResult: string | undefined;
+    let workflowExecution: WorkflowExecution | undefined;
     
     if (workflowMatch) {
-      const config = loadConfig();
-      const execution = await executeWorkflow(
-        workflowMatch.workflow,
-        workflowMatch.params,
-        config.n8n.baseUrl
-      );
-      workflowResult = execution.output;
+      try {
+        toast.info(`Executing: ${workflowMatch.workflow.name}`);
+        const result = await executeN8nWorkflow(
+          workflowMatch.workflow,
+          workflowMatch.params
+        );
+        workflowExecution = result.execution;
+        workflowResult = result.execution.output;
+        
+        // Save to execution history
+        saveExecution(result.execution);
+        
+        if (result.execution.status === "success") {
+          toast.success(`${workflowMatch.workflow.name} completed`);
+        } else {
+          toast.error(result.execution.error || "Workflow failed");
+        }
+      } catch (error) {
+        console.error("[n8n] Workflow execution error:", error);
+        toast.error("Failed to execute workflow");
+      }
     }
 
     // Generate LLM response with RAG context
@@ -190,14 +207,7 @@ export function VoiceChat() {
       role: "assistant",
       content: response,
       ragContext: ragChunks,
-      workflowExecution: workflowMatch ? { 
-        id: `exec-${Date.now()}`,
-        workflowId: workflowMatch.workflow.id,
-        status: "success",
-        startedAt: new Date(),
-        completedAt: new Date(),
-        output: workflowResult,
-      } : undefined,
+      workflowExecution,
     };
     
     setMessages((prev) => [...prev, assistantMessage]);
