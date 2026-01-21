@@ -3,6 +3,7 @@ import { loadConfig } from "./selfHostedConfig";
 import { transcribeAudio } from "./whisperService";
 import { chatWithOllama } from "./ollamaService";
 import { searchKnowledgeBase, getRAGContext } from "./knowledgeBase";
+import { synthesizeSpeech, speakText } from "./piperService";
 
 export interface TranscriptionSegment {
   participantId: string;
@@ -106,14 +107,20 @@ export class AIRoomService {
   private isProcessing: boolean = false;
   private onTranscription?: (segment: TranscriptionSegment) => void;
   private onAIResponse?: (response: AIResponse) => void;
+  private onAISpeaking?: (isSpeaking: boolean) => void;
   private processingInterval?: number;
+  private ttsEnabled: boolean = true;
 
   constructor(options?: {
     onTranscription?: (segment: TranscriptionSegment) => void;
     onAIResponse?: (response: AIResponse) => void;
+    onAISpeaking?: (isSpeaking: boolean) => void;
+    ttsEnabled?: boolean;
   }) {
     this.onTranscription = options?.onTranscription;
     this.onAIResponse = options?.onAIResponse;
+    this.onAISpeaking = options?.onAISpeaking;
+    this.ttsEnabled = options?.ttsEnabled ?? true;
   }
 
   // Start processing audio from participants
@@ -234,7 +241,7 @@ export class AIRoomService {
     }
   }
 
-  // Generate AI response using Ollama
+  // Generate AI response using Ollama and speak via Piper
   private async generateResponse(userMessage: string) {
     try {
       // Get RAG context
@@ -257,20 +264,43 @@ export class AIRoomService {
       );
 
       if (response) {
+        // Generate TTS audio
+        let audioBuffer: ArrayBuffer | undefined;
+        
+        if (this.ttsEnabled) {
+          this.onAISpeaking?.(true);
+          
+          const audioData = await synthesizeSpeech(response);
+          if (audioData) {
+            audioBuffer = audioData;
+            // Speak the response aloud
+            await speakText(response);
+          }
+          
+          this.onAISpeaking?.(false);
+        }
+
         const aiResponse: AIResponse = {
           text: response,
+          audioBuffer,
           ragContext: relevantDocs.map((d) => d.content),
         };
 
         this.onAIResponse?.(aiResponse);
-
-        // TODO: Generate TTS audio using Piper/Coqui
-        // const audioBuffer = await this.generateTTS(response);
-        // aiResponse.audioBuffer = audioBuffer;
       }
     } catch (error) {
       console.error("Failed to generate AI response:", error);
+      this.onAISpeaking?.(false);
     }
+  }
+
+  // Enable/disable TTS
+  setTTSEnabled(enabled: boolean) {
+    this.ttsEnabled = enabled;
+  }
+
+  isTTSEnabled(): boolean {
+    return this.ttsEnabled;
   }
 
   // Get recent transcription history
@@ -290,6 +320,8 @@ let aiRoomServiceInstance: AIRoomService | null = null;
 export function getAIRoomService(options?: {
   onTranscription?: (segment: TranscriptionSegment) => void;
   onAIResponse?: (response: AIResponse) => void;
+  onAISpeaking?: (isSpeaking: boolean) => void;
+  ttsEnabled?: boolean;
 }): AIRoomService {
   if (!aiRoomServiceInstance || options) {
     aiRoomServiceInstance = new AIRoomService(options);
