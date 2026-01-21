@@ -23,9 +23,9 @@ export interface SelfHostedConfig {
   
   // STT/TTS Configuration
   speech: {
-    sttProvider: "whisper-local" | "whisper-api" | "azure" | "google";
+    sttProvider: "whisper-local" | "whisper-api" | "deepgram" | "azure";
     sttUrl?: string;
-    ttsProvider: "piper" | "coqui" | "elevenlabs" | "azure";
+    ttsProvider: "piper" | "coqui" | "elevenlabs" | "cartesia";
     ttsUrl?: string;
   };
   
@@ -41,6 +41,13 @@ export interface SelfHostedConfig {
     prometheusUrl: string;
     alertmanagerUrl: string;
     grafanaUrl: string;
+  };
+  
+  // StackStorm Configuration
+  stackstorm: {
+    apiUrl: string;
+    apiKey?: string;
+    enabled: boolean;
   };
   
   // Database (local)
@@ -76,6 +83,10 @@ export const DEFAULT_CONFIG: SelfHostedConfig = {
     prometheusUrl: "http://prometheus:9090",
     alertmanagerUrl: "http://alertmanager:9093",
     grafanaUrl: "http://grafana:3000",
+  },
+  stackstorm: {
+    apiUrl: "http://localhost:9101",
+    enabled: false,
   },
   database: {
     type: "sqlite",
