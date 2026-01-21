@@ -1,4 +1,4 @@
-import { useRef, useState, useEffect, useMemo } from "react";
+import { useRef, useState, useEffect, useMemo, useCallback } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Float, MeshDistortMaterial, MeshWobbleMaterial, Sphere, Torus, Icosahedron, Octahedron } from "@react-three/drei";
 import * as THREE from "three";
@@ -18,9 +18,179 @@ const AURORA_COLORS = [
 // Global mouse state for sharing between components
 const mouseState = { x: 0, y: 0 };
 
-function MouseTracker() {
-  const { viewport } = useThree();
+// Particle burst manager
+interface Particle {
+  id: number;
+  position: THREE.Vector3;
+  velocity: THREE.Vector3;
+  color: THREE.Color;
+  life: number;
+  maxLife: number;
+  size: number;
+}
+
+interface ParticleBurst {
+  id: number;
+  particles: Particle[];
+  startTime: number;
+}
+
+const particleBursts: ParticleBurst[] = [];
+let burstIdCounter = 0;
+
+function createParticleBurst(position: THREE.Vector3, color: string): number {
+  const burstId = burstIdCounter++;
+  const particles: Particle[] = [];
+  const particleCount = 20;
+  const baseColor = new THREE.Color(color);
   
+  for (let i = 0; i < particleCount; i++) {
+    // Random spherical distribution
+    const theta = Math.random() * Math.PI * 2;
+    const phi = Math.acos(2 * Math.random() - 1);
+    const speed = 2 + Math.random() * 3;
+    
+    const velocity = new THREE.Vector3(
+      Math.sin(phi) * Math.cos(theta) * speed,
+      Math.sin(phi) * Math.sin(theta) * speed,
+      Math.cos(phi) * speed
+    );
+    
+    // Slight color variation
+    const particleColor = baseColor.clone();
+    particleColor.offsetHSL(Math.random() * 0.1 - 0.05, 0, Math.random() * 0.2 - 0.1);
+    
+    particles.push({
+      id: i,
+      position: position.clone(),
+      velocity,
+      color: particleColor,
+      life: 1,
+      maxLife: 0.8 + Math.random() * 0.4,
+      size: 0.03 + Math.random() * 0.04,
+    });
+  }
+  
+  particleBursts.push({
+    id: burstId,
+    particles,
+    startTime: performance.now(),
+  });
+  
+  return burstId;
+}
+
+function ParticleBurstSystem() {
+  const pointsRef = useRef<THREE.Points>(null);
+  const [, forceUpdate] = useState(0);
+  
+  // Preallocate geometry buffers
+  const maxParticles = 200;
+  const positions = useMemo(() => new Float32Array(maxParticles * 3), []);
+  const colors = useMemo(() => new Float32Array(maxParticles * 3), []);
+  const sizes = useMemo(() => new Float32Array(maxParticles), []);
+  
+  useFrame((_, delta) => {
+    let totalParticles = 0;
+    const toRemove: number[] = [];
+    
+    // Update all bursts
+    particleBursts.forEach((burst, burstIndex) => {
+      let allDead = true;
+      
+      burst.particles.forEach((particle) => {
+        if (particle.life > 0) {
+          allDead = false;
+          
+          // Update physics
+          particle.velocity.y -= delta * 3; // Gravity
+          particle.position.add(particle.velocity.clone().multiplyScalar(delta));
+          particle.life -= delta / particle.maxLife;
+          
+          // Add drag
+          particle.velocity.multiplyScalar(0.98);
+          
+          if (totalParticles < maxParticles && particle.life > 0) {
+            const i = totalParticles;
+            positions[i * 3] = particle.position.x;
+            positions[i * 3 + 1] = particle.position.y;
+            positions[i * 3 + 2] = particle.position.z;
+            
+            // Fade color with life
+            colors[i * 3] = particle.color.r * particle.life;
+            colors[i * 3 + 1] = particle.color.g * particle.life;
+            colors[i * 3 + 2] = particle.color.b * particle.life;
+            
+            sizes[i] = particle.size * particle.life;
+            totalParticles++;
+          }
+        }
+      });
+      
+      if (allDead) {
+        toRemove.push(burstIndex);
+      }
+    });
+    
+    // Remove dead bursts (in reverse order to maintain indices)
+    toRemove.reverse().forEach((index) => {
+      particleBursts.splice(index, 1);
+    });
+    
+    // Update geometry
+    if (pointsRef.current) {
+      const geometry = pointsRef.current.geometry;
+      geometry.setAttribute('position', new THREE.BufferAttribute(positions.slice(0, totalParticles * 3), 3));
+      geometry.setAttribute('color', new THREE.BufferAttribute(colors.slice(0, totalParticles * 3), 3));
+      geometry.setAttribute('size', new THREE.BufferAttribute(sizes.slice(0, totalParticles), 1));
+      geometry.attributes.position.needsUpdate = true;
+      geometry.attributes.color.needsUpdate = true;
+      geometry.attributes.size.needsUpdate = true;
+      geometry.setDrawRange(0, totalParticles);
+    }
+    
+    // Force re-render if we have particles
+    if (totalParticles > 0 || toRemove.length > 0) {
+      forceUpdate((v) => v + 1);
+    }
+  });
+  
+  return (
+    <points ref={pointsRef}>
+      <bufferGeometry>
+        <bufferAttribute
+          attach="attributes-position"
+          count={0}
+          array={positions}
+          itemSize={3}
+        />
+        <bufferAttribute
+          attach="attributes-color"
+          count={0}
+          array={colors}
+          itemSize={3}
+        />
+        <bufferAttribute
+          attach="attributes-size"
+          count={0}
+          array={sizes}
+          itemSize={1}
+        />
+      </bufferGeometry>
+      <pointsMaterial
+        size={0.05}
+        vertexColors
+        transparent
+        opacity={0.9}
+        sizeAttenuation
+        blending={THREE.AdditiveBlending}
+        depthWrite={false}
+      />
+    </points>
+  );
+}
+
+function MouseTracker() {
   useEffect(() => {
     const handleMouseMove = (e: MouseEvent) => {
       mouseState.x = (e.clientX / window.innerWidth) * 2 - 1;
@@ -74,7 +244,7 @@ function FloatingShape({
   const targetColor = useRef(new THREE.Color(color));
   const isTransitioning = useRef(false);
 
-  const handleClick = () => {
+  const handleClick = useCallback(() => {
     setIsClicked(true);
     clickTime.current = 0;
     
@@ -83,7 +253,14 @@ function FloatingShape({
     setColorIndex(nextIndex);
     targetColor.current.set(AURORA_COLORS[nextIndex]);
     isTransitioning.current = true;
-  };
+    
+    // Spawn particle burst at shape position
+    if (groupRef.current) {
+      const worldPos = new THREE.Vector3();
+      groupRef.current.getWorldPosition(worldPos);
+      createParticleBurst(worldPos, AURORA_COLORS[nextIndex]);
+    }
+  }, [colorIndex]);
 
   useFrame((state, delta) => {
     if (meshRef.current) {
@@ -353,6 +530,9 @@ function Scene() {
         rotationIntensity={0.4}
         mouseInfluence={0.9}
       />
+      
+      {/* Particle burst system */}
+      <ParticleBurstSystem />
       
       {/* Particle field */}
       <ParticleField />
