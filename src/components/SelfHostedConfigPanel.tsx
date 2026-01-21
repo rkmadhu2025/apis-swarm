@@ -15,7 +15,8 @@ import {
   FileCode,
   Wifi,
   WifiOff,
-  RefreshCw
+  RefreshCw,
+  Zap
 } from "lucide-react";
 import { 
   loadConfig, 
@@ -339,6 +340,31 @@ export function SelfHostedConfigPanel() {
             value={config.monitoring.grafanaUrl}
             onChange={(v) => updateConfig("monitoring", "grafanaUrl", v)}
             placeholder="http://grafana:3000"
+          />
+        </ConfigSection>
+
+        {/* StackStorm Configuration */}
+        <ConfigSection title="StackStorm" icon={<Zap className="w-4 h-4 text-terminal-amber" />}>
+          <div className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={config.stackstorm?.enabled || false}
+              onChange={(e) => updateConfig("stackstorm", "enabled", e.target.checked ? "true" : "")}
+              className="rounded border-border"
+            />
+            <span className="text-sm">Enable StackStorm Integration</span>
+          </div>
+          <ConfigInput
+            label="API URL"
+            value={config.stackstorm?.apiUrl || ""}
+            onChange={(v) => updateConfig("stackstorm", "apiUrl", v)}
+            placeholder="http://localhost:9101"
+          />
+          <ConfigInput
+            label="API Key"
+            value={config.stackstorm?.apiKey || ""}
+            onChange={(v) => updateConfig("stackstorm", "apiKey", v)}
+            type="password"
           />
         </ConfigSection>
 

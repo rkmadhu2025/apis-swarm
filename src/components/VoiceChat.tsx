@@ -1,11 +1,13 @@
 import { useState, useCallback, useRef, useEffect } from "react";
 import { VoiceButton } from "./VoiceButton";
 import { ChatMessage } from "./ChatMessage";
-import { Send, Sparkles, Database, Search, Workflow, Mic, AlertCircle } from "lucide-react";
+import { Send, Sparkles, Database, Search, Mic, AlertCircle, Cpu } from "lucide-react";
 import { searchKnowledgeBase, getRAGContext, type KnowledgeChunk } from "@/lib/knowledgeBase";
 import { parseVoiceCommand, type WorkflowExecution } from "@/lib/n8nWorkflows";
 import { executeN8nWorkflow, saveExecution } from "@/lib/n8nService";
 import { AudioRecorder, transcribeAudio, getMockTranscription, testWhisperConnection } from "@/lib/whisperService";
+import { chatWithOllama, testOllamaConnection, type OllamaMessage, type OllamaConnectionStatus } from "@/lib/ollamaService";
+import { parseStackStormCommand, executeAction, STACKSTORM_ACTIONS } from "@/lib/stackstormService";
 import { loadConfig } from "@/lib/selfHostedConfig";
 import { toast } from "sonner";
 
@@ -17,19 +19,8 @@ interface Message {
   workflowExecution?: WorkflowExecution;
 }
 
-// Simulated LLM response with RAG context
-async function generateResponse(
-  userMessage: string, 
-  ragContext: string,
-  workflowResult?: string
-): Promise<string> {
-  const config = loadConfig();
-  console.log(`[LLM] Using ${config.llm.provider} at ${config.llm.baseUrl}`);
-  console.log(`[LLM] Model: ${config.llm.model}`);
-  console.log(`[RAG] Context length: ${ragContext.length} chars`);
-  
-  await new Promise(resolve => setTimeout(resolve, 800 + Math.random() * 700));
-  
+// Fallback mock response when Ollama is unavailable
+function getMockResponse(userMessage: string, ragContext: string, workflowResult?: string): string {
   if (workflowResult) {
     return `I've executed the workflow. Here are the results:\n\n\`\`\`\n${workflowResult}\n\`\`\`\n\nIs there anything else you'd like me to do?`;
   }
@@ -37,154 +28,111 @@ async function generateResponse(
   const msgLower = userMessage.toLowerCase();
   
   if (msgLower.includes("disk") || msgLower.includes("storage")) {
-    return `Based on LinkedEye ITSM documentation, disk monitoring uses the following PromQL expression:
+    return `Based on LinkedEye ITSM documentation, disk monitoring uses:
 
 \`\`\`promql
 100 - (windows_logical_disk_free_bytes / windows_logical_disk_size_bytes) * 100
 \`\`\`
 
-**Default Thresholds:**
-- 🔴 Critical: 90%
-- 🟡 Warning: 80%
-
-Would you like me to:
-1. Check current disk usage across your servers?
-2. Create an n8n workflow to alert on disk thresholds?
-3. Show the Grafana dashboard for disk metrics?`;
+**Thresholds:** Critical: 90%, Warning: 80%`;
   }
   
   if (msgLower.includes("cpu") || msgLower.includes("processor")) {
-    return `For CPU monitoring, LinkedEye uses this PromQL query:
+    return `CPU monitoring PromQL:
 
 \`\`\`promql
 100 - (avg by (instance) (rate(windows_cpu_time_total{mode="idle"}[5m])) * 100)
 \`\`\`
 
-**Thresholds:**
-- 🔴 Critical: 90%
-- 🟡 Warning: 80%
-
-Sustained high CPU can indicate resource contention. Would you like me to check the current CPU metrics or investigate a specific server?`;
+**Thresholds:** Critical: 90%, Warning: 80%`;
   }
   
-  if (msgLower.includes("memory") || msgLower.includes("ram")) {
-    return `Memory monitoring in LinkedEye calculates physical memory usage:
-
-\`\`\`promql
-100 - (windows_os_physical_memory_free_bytes / windows_cs_physical_memory_bytes) * 100
-\`\`\`
-
-High memory usage may trigger disk paging. Current thresholds are 80% (warning) and 90% (critical).`;
-  }
-  
-  if (msgLower.includes("kubernetes") || msgLower.includes("pod") || msgLower.includes("k8s") || msgLower.includes("kubectl")) {
-    return `I can help with Kubernetes management. Here are common commands:
+  if (msgLower.includes("kubernetes") || msgLower.includes("pod") || msgLower.includes("k8s")) {
+    return `Kubernetes commands:
 
 \`\`\`bash
-# Check pod status
 kubectl get pods -n production -o wide
-
-# View logs
-kubectl logs <pod-name> -n production --tail=100 -f
-
-# Describe pod
-kubectl describe pod <pod-name> -n production
-
-# Scale deployment
-kubectl scale deployment <name> --replicas=3 -n production
-
-# Rolling restart
+kubectl logs <pod> -n production --tail=100 -f
+kubectl describe pod <pod> -n production
 kubectl rollout restart deployment <name> -n production
-\`\`\`
-
-Would you like me to check the pod status or execute a specific kubectl command?`;
-  }
-  
-  if (msgLower.includes("deploy") || msgLower.includes("rollout") || msgLower.includes("release")) {
-    return `I can help with deployments. Available actions:
-
-**Deploy to Environment:**
-- Trigger via n8n workflow
-- Specify application, environment, and version
-
-**Rollback:**
-- Revert to previous version
-- Zero-downtime using Kubernetes rolling update
-
-**Check Status:**
-\`\`\`bash
-kubectl rollout status deployment <name> -n <namespace>
-\`\`\`
-
-Which action would you like to perform?`;
-  }
-  
-  if (msgLower.includes("alert") || msgLower.includes("incident") || msgLower.includes("firing")) {
-    return `I found information about LinkedEye's multi-tier alerting:
-
-**Alert Severity Levels:**
-- 🔴 **Critical**: Immediate action required
-- 🟡 **Warning**: Investigation needed
-- 🟢 **OK**: Recovered
-
-**Alert Sources:** Prometheus → Alertmanager → n8n → Notifications
-
-Would you like me to show active alerts or create a silence?`;
-  }
-  
-  if (msgLower.includes("troubleshoot") || msgLower.includes("debug") || msgLower.includes("problem") || msgLower.includes("crash")) {
-    return `Here's the troubleshooting guide:
-
-**1. Pod CrashLoopBackOff:**
-- Check logs: \`kubectl logs <pod> --previous\`
-- Verify resource limits
-- Check image and command
-
-**2. No Metrics from Target:**
-- Verify exporter is running
-- Check firewall for port 9182
-- Test: \`curl http://<target>:9182/metrics\`
-
-**3. Missing Alerts:**
-- Verify Prometheus scrape config
-- Check Alertmanager routing
-
-What specific issue are you experiencing?`;
+\`\`\``;
   }
   
   if (msgLower.includes("docker") || msgLower.includes("container")) {
-    return `Docker commands I can help with:
+    return `Docker commands:
 
 \`\`\`bash
-# List containers
 docker ps -a
-
-# View logs
 docker logs <container> --tail=100 -f
-
-# Execute command
 docker exec -it <container> /bin/sh
-
-# Resource usage
 docker stats
-
-# Docker Compose
-docker-compose up -d
-docker-compose logs -f <service>
-\`\`\`
-
-What would you like to do?`;
+\`\`\``;
   }
   
-  return `I'm your DevOps AI assistant powered by RAG from LinkedEye ITSM documentation. I can help you with:
+  if (msgLower.includes("stackstorm") || msgLower.includes("st2")) {
+    return `StackStorm is an event-driven automation platform. Available actions:
 
-• **Monitoring**: Prometheus metrics, alerts, Grafana dashboards
-• **Kubernetes**: Pod management, deployments, scaling, troubleshooting
-• **CI/CD**: Pipeline triggers, deployments, rollbacks
-• **Docker**: Container management, logs, compose
-• **Incidents**: Alert investigation, room creation, notifications
+• **kubernetes.get_pods** - List pods in namespace
+• **kubernetes.scale_deployment** - Scale deployments
+• **docker.container_restart** - Restart containers
+• **ansible.playbook** - Run Ansible playbooks
+• **core.remote** - Execute remote commands
 
-What would you like to know or do?`;
+Say "scale deployment api to 5 replicas" to trigger an action!`;
+  }
+  
+  return `I'm your DevOps AI assistant. I can help with:
+
+• **Monitoring**: Prometheus, Grafana, alerts
+• **Kubernetes**: Pods, deployments, troubleshooting
+• **CI/CD**: Pipelines via n8n, StackStorm
+• **Docker**: Containers, compose
+• **Automation**: StackStorm event-driven actions
+
+What would you like to know?`;
+}
+
+// Generate response using Ollama or fallback
+async function generateResponse(
+  userMessage: string, 
+  ragContext: string,
+  workflowResult?: string,
+  ollamaConnected?: boolean
+): Promise<string> {
+  const config = loadConfig();
+  
+  // If workflow result, format it nicely
+  if (workflowResult) {
+    if (ollamaConnected) {
+      try {
+        const messages: OllamaMessage[] = [
+          { role: "user", content: `I executed a workflow and got this result. Please summarize it concisely:\n\n${workflowResult}` }
+        ];
+        return await chatWithOllama(messages, ragContext);
+      } catch (error) {
+        console.warn("[Ollama] Failed to summarize, using raw result");
+      }
+    }
+    return `I've executed the workflow. Here are the results:\n\n\`\`\`\n${workflowResult}\n\`\`\`\n\nIs there anything else you'd like me to do?`;
+  }
+  
+  // Try Ollama if connected
+  if (ollamaConnected) {
+    try {
+      console.log(`[Ollama] Generating response with ${config.llm.model}`);
+      const messages: OllamaMessage[] = [
+        { role: "user", content: userMessage }
+      ];
+      const response = await chatWithOllama(messages, ragContext);
+      return response;
+    } catch (error) {
+      console.error("[Ollama] Chat failed:", error);
+      toast.error("Ollama unavailable, using fallback");
+    }
+  }
+  
+  // Fallback to mock response
+  return getMockResponse(userMessage, ragContext, workflowResult);
 }
 
 export function VoiceChat() {
@@ -195,29 +143,37 @@ export function VoiceChat() {
     {
       id: "1",
       role: "assistant",
-      content: "Hello! I'm your DevOps AI Assistant powered by **LinkedEye ITSM** knowledge base with **Whisper STT**. I can help you with:\n\n• Kubernetes & container management\n• Prometheus monitoring & alerts\n• CI/CD pipelines via n8n\n• Infrastructure troubleshooting\n\n🎤 Click the microphone to speak, or type your question below!",
+      content: "Hello! I'm your DevOps AI Assistant powered by **Ollama LLM** + **LinkedEye ITSM** RAG + **Whisper STT**. I can help you with:\n\n• Kubernetes & container management\n• Prometheus monitoring & alerts\n• CI/CD pipelines via n8n & StackStorm\n• Infrastructure troubleshooting\n\n🎤 Click the microphone to speak, or type your question below!",
     },
   ]);
   const [inputText, setInputText] = useState("");
   const [showRAGPanel, setShowRAGPanel] = useState(false);
   const [lastRAGResults, setLastRAGResults] = useState<KnowledgeChunk[]>([]);
   const [whisperConnected, setWhisperConnected] = useState<boolean | null>(null);
+  const [ollamaConnected, setOllamaConnected] = useState<boolean | null>(null);
   
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const audioRecorderRef = useRef<AudioRecorder | null>(null);
 
-  // Check Whisper connection on mount
+  // Check connections on mount
   useEffect(() => {
-    checkWhisperConnection();
+    checkConnections();
   }, []);
 
-  const checkWhisperConnection = async () => {
-    const result = await testWhisperConnection();
-    setWhisperConnected(result.connected);
-    if (result.connected) {
-      console.log("[Whisper] Connected, latency:", result.latency, "ms");
+  const checkConnections = async () => {
+    // Check Whisper
+    const whisperResult = await testWhisperConnection();
+    setWhisperConnected(whisperResult.connected);
+    
+    // Check Ollama
+    const ollamaResult = await testOllamaConnection();
+    setOllamaConnected(ollamaResult.connected);
+    
+    if (ollamaResult.connected) {
+      console.log("[Ollama] Connected, models:", ollamaResult.models?.length);
+      toast.success("Ollama LLM connected");
     } else {
-      console.log("[Whisper] Not connected:", result.error);
+      console.log("[Ollama] Not connected:", ollamaResult.error);
     }
   };
 
@@ -240,6 +196,7 @@ export function VoiceChat() {
     setLastRAGResults(ragChunks);
     const ragContext = getRAGContext(text);
     
+    // Check for n8n workflow command
     const workflowMatch = parseVoiceCommand(text);
     let workflowResult: string | undefined;
     let workflowExecution: WorkflowExecution | undefined;
@@ -266,8 +223,29 @@ export function VoiceChat() {
         toast.error("Failed to execute workflow");
       }
     }
+    
+    // Check for StackStorm action
+    const config = loadConfig();
+    if (!workflowMatch && config.stackstorm.enabled) {
+      const st2Match = parseStackStormCommand(text);
+      if (st2Match) {
+        try {
+          toast.info(`StackStorm: ${st2Match.action.name}`);
+          const execution = await executeAction(
+            { apiUrl: config.stackstorm.apiUrl, apiKey: config.stackstorm.apiKey },
+            st2Match.action.name,
+            st2Match.params
+          );
+          workflowResult = JSON.stringify(execution.result, null, 2);
+          toast.success(`StackStorm action completed`);
+        } catch (error) {
+          console.error("[StackStorm] Action error:", error);
+        }
+      }
+    }
 
-    const response = await generateResponse(text, ragContext, workflowResult);
+    // Generate response using Ollama or fallback
+    const response = await generateResponse(text, ragContext, workflowResult, ollamaConnected ?? false);
     
     const assistantMessage: Message = {
       id: (Date.now() + 1).toString(),
@@ -280,7 +258,7 @@ export function VoiceChat() {
     setMessages((prev) => [...prev, assistantMessage]);
     setIsSpeaking(false);
     setTimeout(scrollToBottom, 100);
-  }, []);
+  }, [ollamaConnected]);
 
   const handleVoiceToggle = useCallback(async () => {
     if (isListening) {
@@ -351,13 +329,21 @@ export function VoiceChat() {
       <div className="p-4 border-b border-border flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Sparkles className="w-4 h-4 text-primary" />
-          <span className="font-medium text-sm">Voice Agent + RAG</span>
+          <span className="font-medium text-sm">Voice Agent</span>
+          {ollamaConnected !== null && (
+            <span className={`flex items-center gap-1 text-xs px-2 py-0.5 rounded ${
+              ollamaConnected ? "bg-primary/20 text-primary" : "bg-muted text-muted-foreground"
+            }`}>
+              <Cpu className="w-3 h-3" />
+              {ollamaConnected ? "Ollama" : "Mock"}
+            </span>
+          )}
           {whisperConnected !== null && (
             <span className={`flex items-center gap-1 text-xs px-2 py-0.5 rounded ${
-              whisperConnected ? "bg-primary/20 text-primary" : "bg-muted text-muted-foreground"
+              whisperConnected ? "bg-accent/20 text-accent" : "bg-muted text-muted-foreground"
             }`}>
               <Mic className="w-3 h-3" />
-              {whisperConnected ? "Whisper" : "Demo"}
+              {whisperConnected ? "STT" : "Demo"}
             </span>
           )}
         </div>
