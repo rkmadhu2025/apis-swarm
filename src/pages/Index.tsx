@@ -7,7 +7,9 @@ import {
   Zap,
   Bot,
   Video,
-  Server
+  Server,
+  ArrowRight,
+  Mic
 } from "lucide-react";
 import { Header } from "@/components/Header";
 import { VoiceChat } from "@/components/VoiceChat";
@@ -64,52 +66,82 @@ const ACTIVE_TOOLS = [
 
 export default function Index() {
   return (
-    <div className="min-h-screen bg-background">
-      {/* Grid background */}
-      <div 
-        className="fixed inset-0 opacity-[0.02]"
-        style={{
-          backgroundImage: "linear-gradient(hsl(var(--primary)) 1px, transparent 1px), linear-gradient(90deg, hsl(var(--primary)) 1px, transparent 1px)",
-          backgroundSize: "50px 50px",
-        }}
-      />
+    <div className="min-h-screen bg-background mesh-bg noise-overlay">
+      {/* Animated gradient orbs */}
+      <div className="fixed inset-0 overflow-hidden pointer-events-none">
+        <div className="absolute top-1/4 -left-32 w-96 h-96 bg-aurora-1/10 rounded-full blur-3xl animate-float" />
+        <div className="absolute top-1/2 -right-32 w-80 h-80 bg-aurora-3/10 rounded-full blur-3xl float-delayed" />
+        <div className="absolute bottom-1/4 left-1/3 w-64 h-64 bg-aurora-2/5 rounded-full blur-3xl animate-float" />
+      </div>
+      
+      {/* Grid pattern overlay */}
+      <div className="fixed inset-0 grid-pattern opacity-50 pointer-events-none" />
       
       <Header />
 
-      <main className="relative container mx-auto px-4 py-8">
-        {/* Hero Section */}
-        <section className="text-center mb-12">
-          <div className="inline-flex items-center gap-2 px-4 py-2 bg-primary/10 border border-primary/30 rounded-full mb-6">
-            <Bot className="w-4 h-4 text-primary" />
-            <span className="text-sm font-medium text-primary">AI-Powered DevOps Assistant</span>
+      <main className="relative container mx-auto px-6 py-12">
+        {/* Hero Section - Completely Redesigned */}
+        <section className="relative text-center mb-20 py-12">
+          {/* Glowing badge */}
+          <div className="inline-flex items-center gap-2 badge-glow mb-8 animate-float">
+            <Bot className="w-4 h-4" />
+            <span className="font-medium">AI-Powered DevOps Assistant</span>
+            <ArrowRight className="w-3 h-3" />
           </div>
           
-          <h1 className="text-4xl md:text-5xl font-bold mb-4">
-            <span className="gradient-text">Voice-Enabled</span>
-            <br />
-            <span className="text-foreground">Infrastructure Management</span>
+          {/* Main Headline with Serif Accent */}
+          <h1 className="text-5xl md:text-7xl lg:text-8xl font-bold mb-6 tracking-tight">
+            <span className="block text-foreground">Voice-Enabled</span>
+            <span className="block mt-2">
+              <span className="font-serif italic text-primary">Infrastructure</span>
+              <span className="gradient-text ml-4">Management</span>
+            </span>
           </h1>
           
-          <p className="text-lg text-muted-foreground max-w-2xl mx-auto mb-8">
+          {/* Subheadline */}
+          <p className="text-lg md:text-xl text-muted-foreground max-w-2xl mx-auto mb-10 text-balance leading-relaxed">
             Talk to your infrastructure. Get instant insights, troubleshoot incidents, 
-            and manage DevOps tools with natural voice commands.
+            and manage DevOps tools with <span className="text-primary font-medium">natural voice commands</span>.
           </p>
 
-          {/* Active Tools */}
-          <div className="flex flex-wrap justify-center gap-2 max-w-xl mx-auto">
-            {ACTIVE_TOOLS.map((tool) => (
-              <ToolBadge key={tool.name} name={tool.name} status={tool.status} />
+          {/* CTA Button */}
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-4 mb-12">
+            <button className="btn-magnetic group">
+              <span className="flex items-center gap-2">
+                <Mic className="w-5 h-5" />
+                Start Voice Session
+                <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+              </span>
+            </button>
+            <button className="px-6 py-3 font-medium text-muted-foreground hover:text-foreground border border-border hover:border-primary/30 rounded-xl transition-all duration-300 hover:bg-primary/5">
+              View Documentation
+            </button>
+          </div>
+
+          {/* Active Tools - Redesigned */}
+          <div className="flex flex-wrap justify-center gap-3 max-w-2xl mx-auto">
+            {ACTIVE_TOOLS.map((tool, i) => (
+              <div 
+                key={tool.name} 
+                className="group"
+                style={{ animationDelay: `${i * 100}ms` }}
+              >
+                <ToolBadge name={tool.name} status={tool.status} />
+              </div>
             ))}
           </div>
         </section>
 
+        {/* Section Divider */}
+        <div className="section-divider my-16" />
+
         {/* Alert Automation Flow */}
-        <section className="mb-8">
+        <section className="mb-16">
           <AlertAutomationFlow />
         </section>
 
         {/* Main Content Grid */}
-        <div className="grid lg:grid-cols-3 gap-6 mb-12">
+        <div className="grid lg:grid-cols-3 gap-8 mb-16">
           {/* Voice Chat - Main */}
           <div className="lg:col-span-2">
             <VoiceChat />
@@ -123,97 +155,98 @@ export default function Index() {
         </div>
 
         {/* n8n Workflows + RAG Knowledge */}
-        <div className="grid lg:grid-cols-2 gap-6 mb-12">
+        <div className="grid lg:grid-cols-2 gap-8 mb-16">
           <N8nWorkflowPanel />
           <RAGKnowledgePanel />
         </div>
 
         {/* Architecture + Config */}
-        <div className="grid lg:grid-cols-2 gap-6 mb-12">
+        <div className="grid lg:grid-cols-2 gap-8 mb-16">
           <ArchitectureDiagram />
           <SelfHostedConfigPanel />
         </div>
 
         {/* System Metrics */}
-        <div className="mb-12">
+        <div className="mb-16">
           <SystemMetrics />
         </div>
 
-        {/* Capabilities */}
-        <section className="mb-12">
-          <div className="flex items-center gap-3 mb-6">
-            <Workflow className="w-5 h-5 text-primary" />
-            <h2 className="text-xl font-semibold">Capabilities</h2>
-            <span className="text-xs font-mono px-2 py-1 bg-muted rounded text-muted-foreground">
-              100+ Tools Supported
-            </span>
+        {/* Capabilities Section - Redesigned */}
+        <section className="mb-16">
+          <div className="flex items-center gap-4 mb-8">
+            <div className="p-3 rounded-xl bg-gradient-to-br from-primary/20 to-aurora-2/20 border border-primary/20">
+              <Workflow className="w-5 h-5 text-primary" />
+            </div>
+            <div>
+              <h2 className="text-2xl font-bold text-foreground">Capabilities</h2>
+              <p className="text-sm text-muted-foreground">Integrated with 100+ DevOps tools</p>
+            </div>
           </div>
 
-          <div className="grid md:grid-cols-2 gap-4">
-            {CAPABILITIES.map((cap) => (
-              <CapabilityCard
-                key={cap.title}
-                icon={cap.icon}
-                title={cap.title}
-                description={cap.description}
-                tools={cap.tools}
-                accentColor={cap.accentColor}
-              />
+          <div className="grid md:grid-cols-2 gap-6">
+            {CAPABILITIES.map((cap, i) => (
+              <div key={cap.title} style={{ animationDelay: `${i * 100}ms` }}>
+                <CapabilityCard
+                  icon={cap.icon}
+                  title={cap.title}
+                  description={cap.description}
+                  tools={cap.tools}
+                  accentColor={cap.accentColor}
+                />
+              </div>
             ))}
           </div>
         </section>
 
-        {/* Features Bar */}
-        <section className="terminal-card p-6">
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            <div className="flex items-center gap-3">
-              <div className="p-2 rounded-lg bg-primary/10">
-                <Zap className="w-5 h-5 text-primary" />
+        {/* Features Bar - Redesigned */}
+        <section className="premium-card p-8">
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-8">
+            {[
+              { icon: Zap, label: "24/7 Availability", sublabel: "Always-on support", color: "primary" },
+              { icon: Video, label: "LiveKit Voice Rooms", sublabel: "Real-time collaboration", color: "accent" },
+              { icon: Server, label: "n8n Automation", sublabel: "Workflow triggers", color: "amber" },
+              { icon: Activity, label: "Real-time Monitoring", sublabel: "Instant alerts", color: "primary" },
+            ].map((feature, i) => (
+              <div key={i} className="flex items-center gap-4 group">
+                <div className={`p-3 rounded-xl transition-all duration-300 group-hover:scale-110 ${
+                  feature.color === "primary" ? "bg-primary/10 group-hover:bg-primary/20" :
+                  feature.color === "accent" ? "bg-accent/10 group-hover:bg-accent/20" :
+                  "bg-terminal-amber/10 group-hover:bg-terminal-amber/20"
+                }`}>
+                  <feature.icon className={`w-5 h-5 ${
+                    feature.color === "primary" ? "text-primary" :
+                    feature.color === "accent" ? "text-accent" :
+                    "text-terminal-amber"
+                  }`} />
+                </div>
+                <div>
+                  <p className="font-medium text-foreground">{feature.label}</p>
+                  <p className="text-sm text-muted-foreground">{feature.sublabel}</p>
+                </div>
               </div>
-              <div>
-                <p className="font-medium text-sm">24/7 Availability</p>
-                <p className="text-xs text-muted-foreground">Always-on support</p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-3">
-              <div className="p-2 rounded-lg bg-accent/10">
-                <Video className="w-5 h-5 text-accent" />
-              </div>
-              <div>
-                <p className="font-medium text-sm">LiveKit Voice Rooms</p>
-                <p className="text-xs text-muted-foreground">Real-time collaboration</p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-3">
-              <div className="p-2 rounded-lg bg-terminal-amber/10">
-                <Server className="w-5 h-5 text-terminal-amber" />
-              </div>
-              <div>
-                <p className="font-medium text-sm">n8n Automation</p>
-                <p className="text-xs text-muted-foreground">Workflow triggers</p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-3">
-              <div className="p-2 rounded-lg bg-primary/10">
-                <Activity className="w-5 h-5 text-primary" />
-              </div>
-              <div>
-                <p className="font-medium text-sm">Real-time Monitoring</p>
-                <p className="text-xs text-muted-foreground">Instant alerts</p>
-              </div>
-            </div>
+            ))}
           </div>
         </section>
       </main>
 
-      {/* Footer */}
-      <footer className="border-t border-border py-6 mt-12">
-        <div className="container mx-auto px-4 text-center text-sm text-muted-foreground">
-          <p>LinkedEye-FinSpot Enterprise ITSM Platform v2.0</p>
-          <p className="text-xs mt-1 font-mono">LiveKit • n8n • Prometheus • Whisper + LLM</p>
+      {/* Footer - Redesigned */}
+      <footer className="relative border-t border-border/50 py-12 mt-16">
+        <div className="container mx-auto px-6">
+          <div className="flex flex-col md:flex-row items-center justify-between gap-6">
+            <div className="text-center md:text-left">
+              <p className="font-medium text-foreground">LinkedEye-FinSpot Enterprise ITSM Platform</p>
+              <p className="text-sm text-muted-foreground mt-1">
+                Version 2.0 • Built with <span className="text-primary">♥</span> for DevOps teams
+              </p>
+            </div>
+            <div className="flex items-center gap-3">
+              {["LiveKit", "n8n", "Prometheus", "Whisper", "LLM"].map((tech) => (
+                <span key={tech} className="text-xs font-mono px-3 py-1.5 bg-muted/50 rounded-full text-muted-foreground border border-border/50 hover:border-primary/30 hover:text-primary transition-all cursor-default">
+                  {tech}
+                </span>
+              ))}
+            </div>
+          </div>
         </div>
       </footer>
     </div>
