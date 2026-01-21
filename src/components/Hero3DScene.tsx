@@ -1,7 +1,26 @@
-import { useRef, useMemo } from "react";
-import { Canvas, useFrame } from "@react-three/fiber";
+import { useRef, useMemo, useState, useEffect } from "react";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Float, MeshDistortMaterial, MeshWobbleMaterial, Sphere, Torus, Icosahedron, Octahedron } from "@react-three/drei";
 import * as THREE from "three";
+
+// Global mouse state for sharing between components
+const mouseState = { x: 0, y: 0 };
+
+function MouseTracker() {
+  const { viewport } = useThree();
+  
+  useEffect(() => {
+    const handleMouseMove = (e: MouseEvent) => {
+      mouseState.x = (e.clientX / window.innerWidth) * 2 - 1;
+      mouseState.y = -(e.clientY / window.innerHeight) * 2 + 1;
+    };
+    
+    window.addEventListener("mousemove", handleMouseMove);
+    return () => window.removeEventListener("mousemove", handleMouseMove);
+  }, []);
+  
+  return null;
+}
 
 function FloatingShape({ 
   position, 
@@ -11,7 +30,8 @@ function FloatingShape({
   speed = 1,
   distort = 0.3,
   floatIntensity = 1,
-  rotationIntensity = 0.5
+  rotationIntensity = 0.5,
+  mouseInfluence = 0.5
 }: {
   position: [number, number, number];
   shape: "sphere" | "torus" | "icosahedron" | "octahedron";
@@ -21,13 +41,41 @@ function FloatingShape({
   distort?: number;
   floatIntensity?: number;
   rotationIntensity?: number;
+  mouseInfluence?: number;
 }) {
   const meshRef = useRef<THREE.Mesh>(null);
+  const groupRef = useRef<THREE.Group>(null);
+  const originalPosition = useRef(new THREE.Vector3(...position));
+  const currentPosition = useRef(new THREE.Vector3(...position));
+  const targetPosition = useRef(new THREE.Vector3(...position));
 
   useFrame((state) => {
     if (meshRef.current) {
+      // Rotate based on time
       meshRef.current.rotation.x = state.clock.elapsedTime * 0.1 * speed;
       meshRef.current.rotation.y = state.clock.elapsedTime * 0.15 * speed;
+    }
+    
+    if (groupRef.current) {
+      // Calculate mouse influence on position
+      const mouseOffsetX = mouseState.x * mouseInfluence * 2;
+      const mouseOffsetY = mouseState.y * mouseInfluence * 1.5;
+      
+      // Set target position with mouse influence
+      targetPosition.current.set(
+        originalPosition.current.x + mouseOffsetX,
+        originalPosition.current.y + mouseOffsetY,
+        originalPosition.current.z
+      );
+      
+      // Smooth lerp to target position
+      currentPosition.current.lerp(targetPosition.current, 0.05);
+      
+      groupRef.current.position.copy(currentPosition.current);
+      
+      // Add subtle rotation based on mouse
+      groupRef.current.rotation.x = mouseState.y * 0.1 * mouseInfluence;
+      groupRef.current.rotation.y = mouseState.x * 0.1 * mouseInfluence;
     }
   });
 
@@ -97,7 +145,7 @@ function FloatingShape({
       rotationIntensity={rotationIntensity}
       floatIntensity={floatIntensity}
     >
-      <group position={position}>
+      <group ref={groupRef}>
         {ShapeComponent}
       </group>
     </Float>
@@ -120,7 +168,8 @@ function ParticleField() {
 
   useFrame((state) => {
     if (particlesRef.current) {
-      particlesRef.current.rotation.y = state.clock.elapsedTime * 0.02;
+      particlesRef.current.rotation.y = state.clock.elapsedTime * 0.02 + mouseState.x * 0.1;
+      particlesRef.current.rotation.x = mouseState.y * 0.05;
     }
   });
 
@@ -148,6 +197,9 @@ function ParticleField() {
 function Scene() {
   return (
     <>
+      {/* Mouse tracker */}
+      <MouseTracker />
+      
       {/* Ambient lighting */}
       <ambientLight intensity={0.3} />
       
@@ -165,6 +217,7 @@ function Scene() {
         speed={0.8}
         distort={0.4}
         floatIntensity={1.5}
+        mouseInfluence={0.8}
       />
       
       <FloatingShape
@@ -175,6 +228,7 @@ function Scene() {
         speed={1.2}
         floatIntensity={1.2}
         rotationIntensity={0.8}
+        mouseInfluence={0.6}
       />
       
       <FloatingShape
@@ -185,6 +239,7 @@ function Scene() {
         speed={0.6}
         floatIntensity={2}
         rotationIntensity={0.3}
+        mouseInfluence={1.0}
       />
       
       <FloatingShape
@@ -195,6 +250,7 @@ function Scene() {
         speed={1}
         floatIntensity={1.8}
         rotationIntensity={0.6}
+        mouseInfluence={0.4}
       />
       
       <FloatingShape
@@ -205,6 +261,7 @@ function Scene() {
         speed={1.4}
         distort={0.2}
         floatIntensity={1.3}
+        mouseInfluence={0.7}
       />
       
       <FloatingShape
@@ -215,6 +272,7 @@ function Scene() {
         speed={0.9}
         floatIntensity={1.6}
         rotationIntensity={0.4}
+        mouseInfluence={0.9}
       />
       
       {/* Particle field */}
