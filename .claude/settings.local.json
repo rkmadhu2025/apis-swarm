@@ -23,7 +23,9 @@
       "Bash(cat:*)",
       "WebFetch(domain:vapi.ai)",
       "Bash(ollama --version:*)",
-      "Bash(git add:*)"
+      "Bash(git add:*)",
+      "Bash(git rm:*)",
+      "Bash(git push:*)"
     ]
   }
 }

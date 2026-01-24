@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { 
-  Cloud, 
-  Container, 
-  GitBranch, 
-  Activity, 
+import {
+  Cloud,
+  Container,
+  GitBranch,
+  Activity,
   Workflow,
   Zap,
   Bot,
@@ -13,7 +13,9 @@ import {
   Mic,
   Loader2,
   MessageSquare,
-  History
+  History,
+  Database,
+  Shield
 } from "lucide-react";
 import { motion } from "framer-motion";
 import { Header } from "@/components/Header";
@@ -84,115 +86,86 @@ const ACTIVE_TOOLS = [
   { name: "whisper", status: "available" as const },
 ];
 
-const FEATURES = [
-  { icon: Zap, label: "24/7 Availability", sublabel: "Always-on support", color: "primary" },
-  { icon: Video, label: "LiveKit Voice Rooms", sublabel: "Real-time collaboration", color: "accent" },
-  { icon: Server, label: "n8n Automation", sublabel: "Workflow triggers", color: "amber" },
-  { icon: Activity, label: "Real-time Monitoring", sublabel: "Instant alerts", color: "primary" },
+const TECH_STACK = [
+  { label: "Voice", value: "Whisper + ElevenLabs", color: "text-blue-400" },
+  { label: "Orchestration", value: "n8n (self-hosted)", color: "text-orange-400" },
+  { label: "Database", value: "Supabase", color: "text-green-400" },
+  { label: "Frontend", value: "React + Vite", color: "text-purple-400" },
 ];
 
 export default function Index() {
   const [showSkeletons, setShowSkeletons] = useState(false);
-  
+
   return (
     <PageTransition>
-      <div className="min-h-screen bg-background mesh-bg noise-overlay">
-        {/* Animated gradient orbs */}
-        <div className="fixed inset-0 overflow-hidden pointer-events-none">
-          <div className="absolute top-1/4 -left-32 w-96 h-96 bg-aurora-1/10 rounded-full blur-3xl animate-float" />
-          <div className="absolute top-1/2 -right-32 w-80 h-80 bg-aurora-3/10 rounded-full blur-3xl float-delayed" />
-          <div className="absolute bottom-1/4 left-1/3 w-64 h-64 bg-aurora-2/5 rounded-full blur-3xl animate-float" />
-        </div>
-        
-        {/* Grid pattern overlay */}
-        <div className="fixed inset-0 grid-pattern opacity-50 pointer-events-none" />
-        
+      <div className="min-h-screen bg-gray-50">
         {/* Loading State Demo Toggle */}
         <motion.button
           onClick={() => setShowSkeletons(!showSkeletons)}
-          className="fixed bottom-6 right-6 z-50 flex items-center gap-2 px-4 py-2 bg-muted/80 backdrop-blur-sm border border-border rounded-full text-sm font-medium text-muted-foreground hover:text-foreground hover:border-primary/30 transition-all"
+          className="fixed bottom-6 right-6 z-50 flex items-center gap-2 px-4 py-2 bg-white shadow-lg border border-gray-200 rounded-full text-sm font-medium text-gray-600 hover:text-gray-900 hover:border-blue-300 transition-all"
           whileHover={{ scale: 1.05 }}
           whileTap={{ scale: 0.95 }}
         >
-          <Loader2 className={`w-4 h-4 ${showSkeletons ? "animate-spin text-primary" : ""}`} />
+          <Loader2 className={`w-4 h-4 ${showSkeletons ? "animate-spin text-blue-600" : ""}`} />
           {showSkeletons ? "Hide Skeletons" : "Preview Skeletons"}
         </motion.button>
-        
+
         <Header />
 
-        <main className="relative container mx-auto px-6 py-12">
+        <main className="max-w-7xl mx-auto px-6 py-8">
           {/* Hero Section */}
-          <section className="relative text-center mb-20 py-12 min-h-[600px] flex flex-col items-center justify-center">
-            {/* 3D Scene Background */}
-            <Hero3DScene />
-            
-            {/* Glowing badge */}
-            <motion.div 
-              className="inline-flex items-center gap-2 badge-glow mb-8"
+          <section className="relative text-center mb-16 py-12">
+            {/* Badge */}
+            <motion.div
+              className="inline-flex items-center gap-2 px-4 py-2 bg-blue-50 text-blue-700 rounded-full border border-blue-200 mb-8"
               initial={{ opacity: 0, y: -20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.6, delay: 0.2 }}
             >
               <Bot className="w-4 h-4" />
-              <span className="font-medium">AI-Powered DevOps Assistant</span>
+              <span className="font-medium text-sm">AI-Powered DevOps Assistant</span>
               <ArrowRight className="w-3 h-3" />
             </motion.div>
-            
-            {/* Main Headline with Serif Accent */}
-            <motion.h1 
-              className="text-5xl md:text-7xl lg:text-8xl font-bold mb-6 tracking-tight"
+
+            {/* Main Headline */}
+            <motion.h1
+              className="text-4xl md:text-5xl lg:text-6xl font-bold mb-6 text-gray-900"
               initial={{ opacity: 0, y: 30 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.7, delay: 0.3 }}
             >
-              <span className="block text-foreground">Voice-Enabled</span>
-              <motion.span 
-                className="block mt-2"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                transition={{ duration: 0.7, delay: 0.5 }}
-              >
-                <span className="font-serif italic text-primary">Infrastructure</span>
-                <span className="gradient-text ml-4">Management</span>
-              </motion.span>
+              Voice-Enabled{" "}
+              <span className="gradient-text">Infrastructure</span>
+              <br />
+              Management Platform
             </motion.h1>
-            
+
             {/* Subheadline */}
-            <motion.p 
-              className="text-lg md:text-xl text-muted-foreground max-w-2xl mx-auto mb-10 text-balance leading-relaxed"
+            <motion.p
+              className="text-lg text-gray-600 max-w-2xl mx-auto mb-10"
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.6, delay: 0.6 }}
             >
-              Talk to your infrastructure. Get instant insights, troubleshoot incidents, 
-              and manage DevOps tools with <span className="text-primary font-medium">natural voice commands</span>.
+              Talk to your infrastructure. Get instant insights, troubleshoot incidents,
+              and manage DevOps tools with <span className="text-blue-600 font-semibold">natural voice commands</span>.
             </motion.p>
 
-            {/* CTA Button */}
-            <motion.div 
+            {/* CTA Buttons */}
+            <motion.div
               className="flex flex-col sm:flex-row items-center justify-center gap-4 mb-12"
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.6, delay: 0.7 }}
             >
-              <motion.button 
-                className="btn-magnetic group"
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.98 }}
-              >
-                <span className="flex items-center gap-2">
-                  <Mic className="w-5 h-5" />
-                  Start Voice Session
-                  <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-                </span>
-              </motion.button>
-              <motion.button 
-                className="px-6 py-3 font-medium text-muted-foreground hover:text-foreground border border-border hover:border-primary/30 rounded-xl transition-all duration-300 hover:bg-primary/5"
-                whileHover={{ scale: 1.02 }}
-                whileTap={{ scale: 0.98 }}
-              >
+              <button className="btn-gradient flex items-center gap-2">
+                <Mic className="w-5 h-5" />
+                Start Voice Session
+                <ArrowRight className="w-4 h-4" />
+              </button>
+              <button className="px-6 py-3 font-semibold text-gray-700 bg-white border border-gray-300 rounded-xl hover:border-blue-400 hover:text-blue-600 transition-all">
                 View Documentation
-              </motion.button>
+              </button>
             </motion.div>
 
             {/* Active Tools */}
@@ -205,146 +178,146 @@ export default function Index() {
             </StaggerContainer>
           </section>
 
-          {/* Section Divider */}
-          <ScrollReveal animation="fade">
-            <div className="section-divider my-16" />
-          </ScrollReveal>
-
-          {/* Alert Automation Flow */}
+          {/* Section 1: Voice AI Assistant */}
           <ScrollReveal animation="slideUp" delay={0.1}>
-            <section className="mb-16">
-              <AlertAutomationFlow />
+            <section className="mb-12">
+              <h2 className="text-2xl font-bold text-gray-800 mb-6 flex items-center gap-3">
+                <span className="section-badge-purple">1</span>
+                Real-Time Voice Assistant
+                <span className="ml-2 px-2 py-1 bg-green-100 text-green-700 text-xs font-semibold rounded-full">NEW</span>
+              </h2>
+              <div className="voicelead-card p-8">
+                <VAPICompleteDemo />
+              </div>
             </section>
           </ScrollReveal>
 
-          {/* Main Content Grid */}
-          <div className="grid lg:grid-cols-3 gap-8 mb-16">
+          {/* Section 2: DevOps AI Chatbot */}
+          <ScrollReveal animation="slideUp" delay={0.2}>
+            <section className="mb-12">
+              <h2 className="text-2xl font-bold text-gray-800 mb-6 flex items-center gap-3">
+                <span className="section-badge-blue">2</span>
+                DevOps AI Chatbot
+              </h2>
+              <div className="voicelead-card p-8">
+                <DevOpsChatbot />
+              </div>
+            </section>
+          </ScrollReveal>
+
+          {/* Section 3: Voice Chat + Incidents */}
+          <div className="grid lg:grid-cols-3 gap-8 mb-12">
             <ScrollReveal animation="slideLeft" className="lg:col-span-2">
-              {showSkeletons ? <VoiceChatSkeleton /> : <VoiceChat />}
+              <section>
+                <h2 className="text-2xl font-bold text-gray-800 mb-6 flex items-center gap-3">
+                  <span className="section-badge-green">3</span>
+                  Voice Command Interface
+                </h2>
+                <div className="voicelead-card p-6">
+                  {showSkeletons ? <VoiceChatSkeleton /> : <VoiceChat />}
+                </div>
+              </section>
             </ScrollReveal>
 
             <div className="space-y-6">
               <ScrollReveal animation="slideRight" delay={0.1}>
-                {showSkeletons ? <LiveKitRoomSkeleton /> : <LiveKitRoom />}
+                <section>
+                  <h3 className="text-lg font-bold text-gray-800 mb-4 flex items-center gap-2">
+                    <Video className="w-5 h-5 text-purple-500" />
+                    Live Collaboration
+                  </h3>
+                  <div className="voicelead-card p-4">
+                    {showSkeletons ? <LiveKitRoomSkeleton /> : <LiveKitRoom />}
+                  </div>
+                </section>
               </ScrollReveal>
               <ScrollReveal animation="slideRight" delay={0.2}>
-                {showSkeletons ? <IncidentPanelSkeleton /> : <IncidentPanel />}
+                <section>
+                  <h3 className="text-lg font-bold text-gray-800 mb-4 flex items-center gap-2">
+                    <Shield className="w-5 h-5 text-red-500" />
+                    Active Incidents
+                  </h3>
+                  <div className="voicelead-card p-4">
+                    {showSkeletons ? <IncidentPanelSkeleton /> : <IncidentPanel />}
+                  </div>
+                </section>
               </ScrollReveal>
             </div>
           </div>
 
-          {/* n8n Workflows + RAG Knowledge */}
-          <div className="grid lg:grid-cols-2 gap-8 mb-16">
+          {/* Section 4: Workflows + Knowledge */}
+          <div className="grid lg:grid-cols-2 gap-8 mb-12">
             <ScrollReveal animation="slideUp" delay={0.1}>
-              {showSkeletons ? <N8nWorkflowPanelSkeleton /> : <N8nWorkflowPanel />}
+              <section>
+                <h2 className="text-2xl font-bold text-gray-800 mb-6 flex items-center gap-3">
+                  <span className="section-badge-orange">4</span>
+                  n8n Workflow Automation
+                </h2>
+                <div className="voicelead-card p-6">
+                  {showSkeletons ? <N8nWorkflowPanelSkeleton /> : <N8nWorkflowPanel />}
+                </div>
+              </section>
             </ScrollReveal>
             <ScrollReveal animation="slideUp" delay={0.2}>
-              {showSkeletons ? <RAGKnowledgePanelSkeleton /> : <RAGKnowledgePanel />}
+              <section>
+                <h2 className="text-2xl font-bold text-gray-800 mb-6 flex items-center gap-3">
+                  <span className="section-badge-blue">5</span>
+                  RAG Knowledge Base
+                </h2>
+                <div className="voicelead-card p-6">
+                  {showSkeletons ? <RAGKnowledgePanelSkeleton /> : <RAGKnowledgePanel />}
+                </div>
+              </section>
             </ScrollReveal>
           </div>
 
-          {/* Voice AI Assistant (NEW!) */}
-          <ScrollReveal animation="slideUp" delay={0.1}>
-            <section className="mb-16">
-              <div className="flex items-center gap-4 mb-6">
-                <div className="p-3 rounded-xl bg-gradient-to-br from-emerald-500/20 to-teal-500/20 border border-emerald-500/20">
-                  <Mic className="w-5 h-5 text-emerald-400" />
-                </div>
-                <div className="flex-1">
-                  <div className="flex items-center gap-3">
-                    <h2 className="text-2xl font-bold text-foreground">Real-Time Voice Assistant</h2>
-                    <div className="inline-flex items-center gap-1.5 px-2 py-1 rounded-full bg-emerald-500/20 border border-emerald-500/30">
-                      <Zap className="w-3 h-3 text-emerald-400" />
-                      <span className="text-xs font-medium text-emerald-400">NEW</span>
-                    </div>
-                  </div>
-                  <p className="text-sm text-muted-foreground">Streaming VAD + STT + LLM + TTS pipeline (750-1600ms latency)</p>
-                </div>
-              </div>
-              <VAPICompleteDemo />
-            </section>
-          </ScrollReveal>
-
-          {/* DevOps AI Chatbot */}
-          <ScrollReveal animation="slideUp" delay={0.2}>
-            <section className="mb-16">
-              <div className="flex items-center gap-4 mb-6">
-                <div className="p-3 rounded-xl bg-gradient-to-br from-aurora-1/20 to-aurora-2/20 border border-aurora-1/20">
-                  <MessageSquare className="w-5 h-5 text-aurora-1" />
-                </div>
-                <div>
-                  <h2 className="text-2xl font-bold text-foreground">DevOps AI Chatbot</h2>
-                  <p className="text-sm text-muted-foreground">RAG-powered chatbot with 50+ tools knowledge</p>
-                </div>
-              </div>
-              <DevOpsChatbot />
-            </section>
-          </ScrollReveal>
-
-          {/* Architecture + Config */}
-          <div className="grid lg:grid-cols-2 gap-8 mb-16">
-            <ScrollReveal animation="scale" delay={0.1}>
-              <ArchitectureDiagram />
-            </ScrollReveal>
-            <ScrollReveal animation="scale" delay={0.2}>
-              <SelfHostedConfigPanel />
-            </ScrollReveal>
-          </div>
-
-          {/* Operations Center: Health + Audit Trail */}
-          <div className="grid lg:grid-cols-2 gap-8 mb-16">
+          {/* Section 5: Operations Center */}
+          <div className="grid lg:grid-cols-2 gap-8 mb-12">
             <ScrollReveal animation="slideUp" delay={0.1}>
-              <div className="flex flex-col h-full">
-                <div className="flex items-center gap-4 mb-6">
-                  <div className="p-3 rounded-xl bg-gradient-to-br from-emerald-500/20 to-teal-500/20 border border-emerald-500/20">
-                    <Activity className="w-5 h-5 text-emerald-400" />
-                  </div>
-                  <div>
-                    <h2 className="text-2xl font-bold text-foreground">Operational Health</h2>
-                    <p className="text-sm text-muted-foreground">Real-time status of critical infrastructure services</p>
-                  </div>
+              <section>
+                <h2 className="text-2xl font-bold text-gray-800 mb-6 flex items-center gap-3">
+                  <span className="section-badge-green">6</span>
+                  Operational Health
+                </h2>
+                <div className="voicelead-card p-6">
+                  <HealthDashboard />
                 </div>
-                <HealthDashboard />
-              </div>
+              </section>
             </ScrollReveal>
 
             <ScrollReveal animation="slideUp" delay={0.2}>
-              <div className="flex flex-col h-full">
-                <div className="flex items-center gap-4 mb-6">
-                  <div className="p-3 rounded-xl bg-gradient-to-br from-indigo-500/20 to-blue-500/20 border border-indigo-500/20">
-                    <History className="w-5 h-5 text-indigo-400" />
-                  </div>
-                  <div>
-                    <h2 className="text-2xl font-bold text-foreground">Audit Trail</h2>
-                    <p className="text-sm text-muted-foreground">Compliance tracking and system activity logs</p>
-                  </div>
-                </div>
-                <div className="flex-1">
+              <section>
+                <h2 className="text-2xl font-bold text-gray-800 mb-6 flex items-center gap-3">
+                  <span className="section-badge-purple">7</span>
+                  Audit Trail
+                </h2>
+                <div className="voicelead-card p-6 h-[400px]">
                   <ActivityLogPanel />
                 </div>
-              </div>
+              </section>
             </ScrollReveal>
           </div>
 
-          {/* System Metrics */}
+          {/* Section 6: System Metrics */}
           <ScrollReveal animation="blur" delay={0.1}>
-            <div className="mb-16">
-              {showSkeletons ? <SystemMetricsSkeleton /> : <SystemMetrics />}
-            </div>
+            <section className="mb-12">
+              <h2 className="text-2xl font-bold text-gray-800 mb-6 flex items-center gap-3">
+                <span className="section-badge-blue">8</span>
+                System Metrics
+              </h2>
+              <div className="voicelead-card p-6">
+                {showSkeletons ? <SystemMetricsSkeleton /> : <SystemMetrics />}
+              </div>
+            </section>
           </ScrollReveal>
 
-          {/* Capabilities Section */}
-          <section className="mb-16">
+          {/* Section 7: Capabilities */}
+          <section className="mb-12">
             <ScrollReveal animation="slideUp">
-              <div className="flex items-center gap-4 mb-8">
-                <div className="p-3 rounded-xl bg-gradient-to-br from-primary/20 to-aurora-2/20 border border-primary/20">
-                  <Workflow className="w-5 h-5 text-primary" />
-                </div>
-                <div>
-                  <h2 className="text-2xl font-bold text-foreground">Capabilities</h2>
-                  <p className="text-sm text-muted-foreground">Integrated with 100+ DevOps tools</p>
-                </div>
-              </div>
+              <h2 className="text-2xl font-bold text-gray-800 mb-6 flex items-center gap-3">
+                <span className="section-badge-orange">9</span>
+                Platform Capabilities
+              </h2>
             </ScrollReveal>
 
             {showSkeletons ? (
@@ -353,95 +326,75 @@ export default function Index() {
               <StaggerContainer className="grid md:grid-cols-2 gap-6" staggerDelay={0.15}>
                 {CAPABILITIES.map((cap) => (
                   <StaggerItem key={cap.title}>
-                    <CapabilityCard
-                      icon={cap.icon}
-                      title={cap.title}
-                      description={cap.description}
-                      tools={cap.tools}
-                      accentColor={cap.accentColor}
-                    />
+                    <div className="voicelead-card p-6">
+                      <CapabilityCard
+                        icon={cap.icon}
+                        title={cap.title}
+                        description={cap.description}
+                        tools={cap.tools}
+                        accentColor={cap.accentColor}
+                      />
+                    </div>
                   </StaggerItem>
                 ))}
               </StaggerContainer>
             )}
           </section>
 
-          {/* Features Bar */}
+          {/* Tech Stack Summary */}
           <ScrollReveal animation="slideUp">
-            <section className="premium-card p-8">
-              <StaggerContainer className="grid sm:grid-cols-2 lg:grid-cols-4 gap-8" staggerDelay={0.1}>
-                {FEATURES.map((feature, i) => (
-                  <StaggerItem key={i}>
-                    <motion.div 
-                      className="flex items-center gap-4 group cursor-pointer"
-                      whileHover={{ x: 5 }}
-                      transition={{ type: "spring", stiffness: 300 }}
-                    >
-                      <div className={`p-3 rounded-xl transition-all duration-300 group-hover:scale-110 ${
-                        feature.color === "primary" ? "bg-primary/10 group-hover:bg-primary/20" :
-                        feature.color === "accent" ? "bg-accent/10 group-hover:bg-accent/20" :
-                        "bg-terminal-amber/10 group-hover:bg-terminal-amber/20"
-                      }`}>
-                        <feature.icon className={`w-5 h-5 ${
-                          feature.color === "primary" ? "text-primary" :
-                          feature.color === "accent" ? "text-accent" :
-                          "text-terminal-amber"
-                        }`} />
-                      </div>
-                      <div>
-                        <p className="font-medium text-foreground">{feature.label}</p>
-                        <p className="text-sm text-muted-foreground">{feature.sublabel}</p>
-                      </div>
-                    </motion.div>
-                  </StaggerItem>
-                ))}
-              </StaggerContainer>
+            <section className="mb-12">
+              <div className="tech-stack-box">
+                <h3 className="text-lg font-bold text-white text-center mb-6">Tech Stack Summary</h3>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
+                  {TECH_STACK.map((item) => (
+                    <div key={item.label} className="text-center">
+                      <p className="text-gray-400 text-sm">{item.label}</p>
+                      <p className={`font-semibold ${item.color}`}>{item.value}</p>
+                    </div>
+                  ))}
+                </div>
+                <p className="text-center text-gray-500 text-sm mt-6">
+                  Hosting: Kubernetes | Payments: Ready
+                </p>
+              </div>
             </section>
           </ScrollReveal>
+
+          {/* Configuration Panels */}
+          <div className="grid lg:grid-cols-2 gap-8 mb-12">
+            <ScrollReveal animation="scale" delay={0.1}>
+              <section>
+                <h2 className="text-2xl font-bold text-gray-800 mb-6 flex items-center gap-3">
+                  <span className="section-badge-green">10</span>
+                  Architecture
+                </h2>
+                <div className="voicelead-card p-6">
+                  <ArchitectureDiagram />
+                </div>
+              </section>
+            </ScrollReveal>
+            <ScrollReveal animation="scale" delay={0.2}>
+              <section>
+                <h2 className="text-2xl font-bold text-gray-800 mb-6 flex items-center gap-3">
+                  <span className="section-badge-purple">11</span>
+                  Configuration
+                </h2>
+                <div className="voicelead-card p-6">
+                  <SelfHostedConfigPanel />
+                </div>
+              </section>
+            </ScrollReveal>
+          </div>
         </main>
 
         {/* Footer */}
-        <ScrollReveal animation="fade">
-          <footer className="relative border-t border-border/50 py-12 mt-16">
-            <div className="container mx-auto px-6">
-              <div className="flex flex-col md:flex-row items-center justify-between gap-6">
-                <motion.div 
-                  className="text-center md:text-left"
-                  initial={{ opacity: 0, x: -20 }}
-                  whileInView={{ opacity: 1, x: 0 }}
-                  viewport={{ once: true }}
-                  transition={{ duration: 0.5 }}
-                >
-                  <p className="font-medium text-foreground">NexusOps<span className="text-primary">.</span>AI — Intelligent Infrastructure Platform</p>
-                  <p className="text-sm text-muted-foreground mt-1">
-                    Version 2.0 • Built with <span className="text-primary">♥</span> for DevOps teams
-                  </p>
-                </motion.div>
-                <motion.div 
-                  className="flex items-center gap-3"
-                  initial={{ opacity: 0, x: 20 }}
-                  whileInView={{ opacity: 1, x: 0 }}
-                  viewport={{ once: true }}
-                  transition={{ duration: 0.5, delay: 0.2 }}
-                >
-                  {["LiveKit", "n8n", "Prometheus", "Whisper", "LLM"].map((tech, i) => (
-                    <motion.span 
-                      key={tech} 
-                      className="text-xs font-mono px-3 py-1.5 bg-muted/50 rounded-full text-muted-foreground border border-border/50 hover:border-primary/30 hover:text-primary transition-all cursor-default"
-                      initial={{ opacity: 0, y: 10 }}
-                      whileInView={{ opacity: 1, y: 0 }}
-                      viewport={{ once: true }}
-                      transition={{ duration: 0.3, delay: 0.3 + i * 0.1 }}
-                      whileHover={{ scale: 1.05, y: -2 }}
-                    >
-                      {tech}
-                    </motion.span>
-                  ))}
-                </motion.div>
-              </div>
-            </div>
-          </footer>
-        </ScrollReveal>
+        <footer className="text-center py-8 text-gray-500 border-t border-gray-200 bg-white">
+          <p className="text-sm font-medium text-gray-700">NexusOps AI - Voice-Powered DevOps Platform</p>
+          <p className="text-xs mt-2 text-gray-500">
+            Built with LiveKit + n8n + Whisper + ElevenLabs
+          </p>
+        </footer>
       </div>
     </PageTransition>
   );
