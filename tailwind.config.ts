@@ -19,9 +19,9 @@ export default {
     },
     extend: {
       fontFamily: {
-        sans: ["Inter", "system-ui", "sans-serif"],
+        sans: ["Plus Jakarta Sans", "system-ui", "sans-serif"],
         mono: ["JetBrains Mono", "monospace"],
-        serif: ["Inter", "serif"],
+        serif: ["Plus Jakarta Sans", "serif"],
       },
       colors: {
         border: "hsl(var(--border))",
