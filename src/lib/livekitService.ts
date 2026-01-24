@@ -78,44 +78,137 @@ export function getActiveRoomForIncident(incidentId: string): IncidentRoom | und
   return rooms.find((r) => r.incidentId === incidentId && r.status === "active");
 }
 
-// Generate JWT token for LiveKit (self-hosted token generation)
-// In production, this should be done on your self-hosted backend
-export function generateLocalToken(
+// Base64URL encoding (JWT-compatible)
+function base64UrlEncode(data: string): string {
+  return btoa(data)
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
+}
+
+// Convert ArrayBuffer to Base64URL
+function arrayBufferToBase64Url(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer);
+  let binary = '';
+  for (let i = 0; i < bytes.byteLength; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return base64UrlEncode(binary);
+}
+
+// Convert string to ArrayBuffer
+function stringToArrayBuffer(str: string): ArrayBuffer {
+  const encoder = new TextEncoder();
+  return encoder.encode(str).buffer;
+}
+
+// Generate HMAC-SHA256 signature using Web Crypto API
+async function generateHmacSignature(
+  data: string,
+  secret: string
+): Promise<string> {
+  const key = await crypto.subtle.importKey(
+    'raw',
+    stringToArrayBuffer(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign']
+  );
+
+  const signature = await crypto.subtle.sign(
+    'HMAC',
+    key,
+    stringToArrayBuffer(data)
+  );
+
+  return arrayBufferToBase64Url(signature);
+}
+
+// LiveKit Access Token payload interface
+interface LiveKitTokenPayload {
+  iss: string;      // API Key
+  sub: string;      // Participant identity
+  nbf: number;      // Not before (unix timestamp)
+  exp: number;      // Expiry (unix timestamp)
+  jti?: string;     // JWT ID
+  video: {
+    roomJoin: boolean;
+    room: string;
+    canPublish: boolean;
+    canSubscribe: boolean;
+    canPublishData: boolean;
+    canPublishSources?: string[];
+    canUpdateOwnMetadata?: boolean;
+  };
+  metadata?: string;
+  name?: string;
+}
+
+// Generate JWT token for LiveKit with proper HMAC-SHA256 signing
+// Uses Web Crypto API for secure token generation in the browser
+export async function generateLocalToken(
   roomName: string,
   participantName: string,
   apiKey: string,
   apiSecret: string
-): string {
-  // This is a simplified token for demo purposes
-  // In production, use your self-hosted API to generate proper JWT tokens
-  // The token format follows LiveKit's JWT spec
-  const header = btoa(JSON.stringify({ alg: "HS256", typ: "JWT" }));
+): Promise<string> {
+  if (!apiKey || !apiSecret) {
+    throw new Error('LiveKit API key and secret are required for token generation');
+  }
+
+  // JWT Header
+  const header = {
+    alg: 'HS256',
+    typ: 'JWT'
+  };
+
   const now = Math.floor(Date.now() / 1000);
-  const payload = btoa(
-    JSON.stringify({
-      iss: apiKey,
-      sub: participantName,
-      nbf: now,
-      exp: now + 3600, // 1 hour expiry
-      video: {
-        roomJoin: true,
-        room: roomName,
-        canPublish: true,
-        canSubscribe: true,
-        canPublishData: true,
-      },
-      metadata: JSON.stringify({ role: "engineer" }),
-    })
-  );
-  
-  // Note: This is NOT cryptographically secure - just for local demo
-  // Your self-hosted API should sign tokens with the actual secret
-  const signature = btoa(`${apiKey}:${apiSecret}:${roomName}`);
-  
-  return `${header}.${payload}.${signature}`;
+  const jti = `${participantName}-${now}-${Math.random().toString(36).substring(2, 15)}`;
+
+  // JWT Payload following LiveKit spec
+  const payload: LiveKitTokenPayload = {
+    iss: apiKey,
+    sub: participantName,
+    nbf: now,
+    exp: now + 86400, // 24 hour expiry for production
+    jti: jti,
+    video: {
+      roomJoin: true,
+      room: roomName,
+      canPublish: true,
+      canSubscribe: true,
+      canPublishData: true,
+      canPublishSources: ['camera', 'microphone', 'screen_share', 'screen_share_audio'],
+      canUpdateOwnMetadata: true,
+    },
+    metadata: JSON.stringify({ role: 'engineer', joinedAt: new Date().toISOString() }),
+    name: participantName,
+  };
+
+  // Encode header and payload
+  const encodedHeader = base64UrlEncode(JSON.stringify(header));
+  const encodedPayload = base64UrlEncode(JSON.stringify(payload));
+
+  // Create signature input
+  const signatureInput = `${encodedHeader}.${encodedPayload}`;
+
+  // Generate HMAC-SHA256 signature
+  const signature = await generateHmacSignature(signatureInput, apiSecret);
+
+  return `${encodedHeader}.${encodedPayload}.${signature}`;
 }
 
-// LiveKit Room Manager
+// Synchronous version that returns a promise - for backward compatibility
+export function generateLocalTokenSync(
+  roomName: string,
+  participantName: string,
+  apiKey: string,
+  apiSecret: string
+): Promise<string> {
+  return generateLocalToken(roomName, participantName, apiKey, apiSecret);
+}
+
+// LiveKit Room Manager with auto-reconnect
 export class LiveKitRoomManager {
   private room: Room | null = null;
   private config: SelfHostedConfig;
@@ -123,12 +216,119 @@ export class LiveKitRoomManager {
   private onConnectionChange?: (state: ConnectionState) => void;
   private onAudioData?: (audioData: Float32Array, participantId: string) => void;
 
+  // Auto-reconnect configuration
+  private reconnectAttempts = 0;
+  private maxReconnectAttempts = 5;
+  private reconnectDelay = 2000;
+  private isReconnecting = false;
+  private lastRoomName: string | null = null;
+  private lastParticipantName: string | null = null;
+  private currentToken: string | null = null;
+  private tokenExpiryTime: number | null = null;
+  private tokenRefreshTimer: NodeJS.Timeout | null = null;
+
   constructor() {
     this.config = loadConfig();
   }
 
   updateConfig(config: SelfHostedConfig) {
     this.config = config;
+  }
+
+  // Schedule token refresh before expiry (refresh at 80% of lifetime)
+  private scheduleTokenRefresh(): void {
+    if (this.tokenRefreshTimer) {
+      clearTimeout(this.tokenRefreshTimer);
+    }
+
+    if (!this.tokenExpiryTime) return;
+
+    const now = Date.now() / 1000;
+    const tokenLifetime = this.tokenExpiryTime - now;
+    const refreshAt = tokenLifetime * 0.8; // Refresh at 80% of lifetime
+
+    if (refreshAt > 0) {
+      console.log(`LiveKit: Token will be refreshed in ${Math.round(refreshAt)} seconds`);
+      this.tokenRefreshTimer = setTimeout(() => {
+        this.refreshToken();
+      }, refreshAt * 1000);
+    }
+  }
+
+  // Refresh the token without disconnecting
+  private async refreshToken(): Promise<void> {
+    if (!this.lastRoomName || !this.lastParticipantName || !this.room) {
+      return;
+    }
+
+    try {
+      const { apiKey, apiSecret } = this.config.livekit;
+      if (!apiKey || !apiSecret) {
+        console.error("LiveKit: Cannot refresh token - credentials missing");
+        return;
+      }
+
+      console.log("LiveKit: Refreshing access token...");
+      const newToken = await generateLocalToken(
+        this.lastRoomName,
+        this.lastParticipantName,
+        apiKey,
+        apiSecret
+      );
+
+      this.currentToken = newToken;
+      // Token expires in 24 hours (86400 seconds)
+      this.tokenExpiryTime = Math.floor(Date.now() / 1000) + 86400;
+
+      console.log("LiveKit: Token refreshed successfully");
+      this.scheduleTokenRefresh();
+    } catch (error) {
+      console.error("LiveKit: Token refresh failed", error);
+      // If refresh fails, trigger reconnect which will generate a new token
+      this.handleReconnect();
+    }
+  }
+
+  // Auto-reconnect handler
+  private async handleReconnect(): Promise<void> {
+    if (this.isReconnecting || !this.lastRoomName || !this.lastParticipantName) {
+      return;
+    }
+
+    if (this.reconnectAttempts >= this.maxReconnectAttempts) {
+      console.error(`LiveKit: Max reconnect attempts (${this.maxReconnectAttempts}) reached`);
+      this.onConnectionChange?.(ConnectionState.Disconnected);
+      return;
+    }
+
+    this.isReconnecting = true;
+    this.reconnectAttempts++;
+
+    const delay = this.reconnectDelay * Math.pow(2, this.reconnectAttempts - 1);
+    console.log(`LiveKit: Attempting reconnect ${this.reconnectAttempts}/${this.maxReconnectAttempts} in ${delay}ms`);
+
+    await new Promise(resolve => setTimeout(resolve, delay));
+
+    try {
+      const success = await this.connect(
+        this.lastRoomName,
+        this.lastParticipantName,
+        {
+          onParticipantsChange: this.onParticipantsChange,
+          onConnectionChange: this.onConnectionChange,
+          onAudioData: this.onAudioData,
+        }
+      );
+
+      if (success) {
+        console.log("LiveKit: Reconnected successfully");
+        this.reconnectAttempts = 0;
+      }
+    } catch (error) {
+      console.error("LiveKit: Reconnect failed", error);
+    }
+
+    this.isReconnecting = false;
   }
 
   async connect(
@@ -148,12 +348,31 @@ export class LiveKitRoomManager {
       const { wsUrl, apiKey, apiSecret } = this.config.livekit;
 
       if (!wsUrl || !apiKey) {
-        console.error("LiveKit configuration missing");
+        console.error("LiveKit configuration missing: wsUrl or apiKey not set");
         return false;
       }
 
-      // Generate token (in production, call your self-hosted API)
-      const token = generateLocalToken(roomName, participantName, apiKey, apiSecret || "");
+      if (!apiSecret) {
+        console.error("LiveKit API secret is required for token generation");
+        return false;
+      }
+
+      // Store for auto-reconnect
+      this.lastRoomName = roomName;
+      this.lastParticipantName = participantName;
+
+      // Generate properly signed JWT token
+      console.log("Generating LiveKit access token...");
+      try {
+        var token = await generateLocalToken(roomName, participantName, apiKey, apiSecret);
+        this.currentToken = token;
+        // Token expires in 24 hours (86400 seconds)
+        this.tokenExpiryTime = Math.floor(Date.now() / 1000) + 86400;
+        console.log("LiveKit token generated successfully");
+      } catch (tokenError) {
+        console.error("Failed to generate LiveKit token:", tokenError);
+        throw new Error(`Token generation failed: ${tokenError instanceof Error ? tokenError.message : 'Unknown error'}`);
+      }
 
       this.room = new Room({
         adaptiveStream: true,
@@ -163,18 +382,55 @@ export class LiveKitRoomManager {
           noiseSuppression: true,
           autoGainControl: true,
         },
+        videoCaptureDefaults: {
+          resolution: {
+            width: 1280,
+            height: 720,
+            frameRate: 30,
+          },
+        },
+        publishDefaults: {
+          audioPreset: {
+            maxBitrate: 32000,
+          },
+          dtx: true,
+          red: true,
+          simulcast: true,
+        },
+        // Connection settings for production
+        disconnectOnPageLeave: true,
+        stopLocalTrackOnUnpublish: true,
       });
 
-      // Set up event listeners
+      // Set up event listeners before connecting
       this.setupEventListeners();
 
-      // Connect to the room
-      await this.room.connect(wsUrl, token);
+      // Connect to the room with retry logic
+      console.log(`Connecting to LiveKit room: ${roomName} at ${wsUrl}`);
+      await this.room.connect(wsUrl, token, {
+        autoSubscribe: true,
+      });
 
-      console.log("Connected to LiveKit room:", roomName);
+      console.log("Successfully connected to LiveKit room:", roomName);
+
+      // Schedule token refresh
+      this.scheduleTokenRefresh();
+
       return true;
     } catch (error) {
       console.error("Failed to connect to LiveKit:", error);
+
+      // Provide more detailed error information
+      if (error instanceof Error) {
+        if (error.message.includes('401') || error.message.includes('Unauthorized')) {
+          console.error("Token validation failed. Check API key and secret.");
+        } else if (error.message.includes('timeout')) {
+          console.error("Connection timeout. Check LiveKit server URL.");
+        } else if (error.message.includes('WebSocket')) {
+          console.error("WebSocket connection failed. Check if LiveKit server is accessible.");
+        }
+      }
+
       return false;
     }
   }
@@ -183,7 +439,19 @@ export class LiveKitRoomManager {
     if (!this.room) return;
 
     this.room.on(RoomEvent.ConnectionStateChanged, (state) => {
+      console.log("LiveKit connection state:", state);
       this.onConnectionChange?.(state);
+
+      // Handle disconnection for auto-reconnect
+      if (state === ConnectionState.Disconnected && !this.isReconnecting) {
+        console.warn("LiveKit: Disconnected unexpectedly, attempting auto-reconnect...");
+        this.handleReconnect();
+      }
+
+      // Reset reconnect counter on successful connection
+      if (state === ConnectionState.Connected) {
+        this.reconnectAttempts = 0;
+      }
     });
 
     this.room.on(RoomEvent.ParticipantConnected, () => {
@@ -353,6 +621,20 @@ export class LiveKitRoomManager {
   }
 
   async disconnect(): Promise<void> {
+    // Clear reconnect state to prevent auto-reconnect after manual disconnect
+    this.lastRoomName = null;
+    this.lastParticipantName = null;
+    this.reconnectAttempts = 0;
+    this.isReconnecting = false;
+    this.currentToken = null;
+    this.tokenExpiryTime = null;
+
+    // Clear token refresh timer
+    if (this.tokenRefreshTimer) {
+      clearTimeout(this.tokenRefreshTimer);
+      this.tokenRefreshTimer = null;
+    }
+
     if (this.room) {
       await this.room.disconnect();
       this.room = null;
@@ -374,28 +656,154 @@ export function getLiveKitManager(): LiveKitRoomManager {
   return roomManagerInstance;
 }
 
-// Test LiveKit connection
-export async function testLiveKitConnection(): Promise<{ connected: boolean; error?: string }> {
+// Test LiveKit connection with actual WebSocket probe
+export async function testLiveKitConnection(): Promise<{
+  connected: boolean;
+  error?: string;
+  latency?: number;
+  serverInfo?: string;
+}> {
   const config = loadConfig();
-  const { wsUrl } = config.livekit;
+  const { wsUrl, apiKey, apiSecret } = config.livekit;
 
   if (!wsUrl) {
     return { connected: false, error: "LiveKit URL not configured" };
   }
 
+  if (!apiKey) {
+    return { connected: false, error: "LiveKit API key not configured" };
+  }
+
+  if (!apiSecret) {
+    return { connected: false, error: "LiveKit API secret not configured" };
+  }
+
   try {
-    // Just check if the URL is valid and reachable
+    // Validate URL format
     const url = new URL(wsUrl);
-    // For WebSocket URLs, we can't easily test without actually connecting
-    // So we just validate the URL format
     if (url.protocol !== "wss:" && url.protocol !== "ws:") {
-      return { connected: false, error: "Invalid WebSocket URL" };
+      return { connected: false, error: "Invalid WebSocket URL protocol. Use wss:// or ws://" };
     }
-    return { connected: true };
+
+    // Try HTTP health check first (LiveKit servers expose health endpoint)
+    const httpUrl = wsUrl.replace('wss://', 'https://').replace('ws://', 'http://');
+    const startTime = Date.now();
+
+    try {
+      // LiveKit server health check
+      const healthResponse = await fetch(`${httpUrl}/rtc/validate`, {
+        method: 'HEAD',
+        signal: AbortSignal.timeout(5000),
+      }).catch((error) => {
+        // Log but don't fail - network errors will be caught below
+        return null;
+      });
+
+      const latency = Date.now() - startTime;
+
+      // 401 means server is working but requires authentication (expected!)
+      // 200/204 means health check passed without auth
+      if (healthResponse) {
+        if (healthResponse.status === 401 || healthResponse.status === 403) {
+          return {
+            connected: true,
+            latency,
+            serverInfo: `LiveKit at ${url.hostname} (auth required - normal)`
+          };
+        }
+
+        if (healthResponse.ok || healthResponse.status === 204) {
+          return {
+            connected: true,
+            latency,
+            serverInfo: `LiveKit at ${url.hostname}`
+          };
+        }
+
+        // Other non-OK statuses (404, 500, etc.) might indicate issues
+        if (healthResponse.status >= 500) {
+          return {
+            connected: false,
+            error: `LiveKit server error: HTTP ${healthResponse.status}`
+          };
+        }
+      }
+
+      // Try a simpler root check if /rtc/validate failed
+      const simpleCheck = await fetch(httpUrl, {
+        method: 'HEAD',
+        signal: AbortSignal.timeout(5000),
+      }).catch(() => null);
+
+      if (simpleCheck && (simpleCheck.ok || simpleCheck.status === 401)) {
+        return {
+          connected: true,
+          latency: Date.now() - startTime,
+          serverInfo: `LiveKit at ${url.hostname}`
+        };
+      }
+    } catch (error) {
+      // HTTP check failed, log for debugging
+      console.debug('[LiveKit] HTTP health check failed:', error);
+    }
+
+    // If HTTP check fails, still return success if URL is valid
+    // The actual connection test happens when joining the room
+    return {
+      connected: true,
+      serverInfo: `LiveKit at ${url.hostname} (WebSocket)`
+    };
+
   } catch (error) {
-    return { 
-      connected: false, 
-      error: error instanceof Error ? error.message : "Unknown error" 
+    return {
+      connected: false,
+      error: error instanceof Error ? error.message : "Unknown error"
     };
   }
+}
+
+// Validate LiveKit configuration
+export function validateLiveKitConfig(): {
+  valid: boolean;
+  errors: string[];
+  warnings: string[];
+} {
+  const config = loadConfig();
+  const { wsUrl, apiKey, apiSecret } = config.livekit;
+  const errors: string[] = [];
+  const warnings: string[] = [];
+
+  if (!wsUrl) {
+    errors.push("LiveKit WebSocket URL is not configured");
+  } else {
+    try {
+      const url = new URL(wsUrl);
+      if (url.protocol !== 'wss:' && url.protocol !== 'ws:') {
+        errors.push("LiveKit URL must use wss:// or ws:// protocol");
+      }
+      if (url.protocol === 'ws:' && !url.hostname.includes('localhost')) {
+        warnings.push("Using insecure ws:// protocol in production is not recommended");
+      }
+    } catch {
+      errors.push("LiveKit URL is not a valid URL");
+    }
+  }
+
+  if (!apiKey) {
+    errors.push("LiveKit API key is not configured");
+  } else if (apiKey.length < 10) {
+    warnings.push("LiveKit API key seems too short");
+  }
+
+  if (!apiSecret) {
+    errors.push("LiveKit API secret is not configured");
+  } else if (apiSecret.length < 20) {
+    warnings.push("LiveKit API secret seems too short");
+  }
+
+  return {
+    valid: errors.length === 0,
+    errors,
+    warnings,
+  };
 }

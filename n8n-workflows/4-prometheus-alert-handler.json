@@ -1,0 +1,151 @@
+{
+  "name": "NexusOps - Prometheus Alert Handler",
+  "settings": {},
+  "nodes": [
+    {
+      "parameters": {
+        "path": "prometheus/alert",
+        "options": {}
+      },
+      "id": "webhook-prom",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [400, 240]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$node[\"Webhook\"].json[\"alerts\"][0][\"labels\"][\"alertname\"]}}",
+              "value2": "HighCPUUsage"
+            }
+          ]
+        }
+      },
+      "id": "check-cpu",
+      "name": "Check Alert Type",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [620, 240]
+    },
+    {
+      "parameters": {
+        "resource": "deployment",
+        "operation": "update",
+        "name": "={{$node[\"Webhook\"].json[\"alerts\"][0][\"labels\"][\"deployment\"]}}",
+        "namespace": "={{$node[\"Webhook\"].json[\"alerts\"][0][\"labels\"][\"namespace\"]}}",
+        "updateFields": {
+          "replicas": "={{$node[\"Webhook\"].json[\"alerts\"][0][\"labels\"][\"replicas\"] + 1}}"
+        }
+      },
+      "id": "auto-scale",
+      "name": "Auto-Scale Deployment",
+      "type": "n8n-nodes-base.kubernetes",
+      "typeVersion": 1,
+      "position": [840, 100]
+    },
+    {
+      "parameters": {
+        "url": "https://fs-le-dev-inc.finspot.in/api/incidents",
+        "method": "POST",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "title",
+              "value": "={{$node[\"Webhook\"].json[\"alerts\"][0][\"labels\"][\"alertname\"]}}"
+            },
+            {
+              "name": "description",
+              "value": "={{$node[\"Webhook\"].json[\"alerts\"][0][\"annotations\"][\"description\"]}}"
+            },
+            {
+              "name": "severity",
+              "value": "={{$node[\"Webhook\"].json[\"alerts\"][0][\"labels\"][\"severity\"]}}"
+            },
+            {
+              "name": "source",
+              "value": "Prometheus Alertmanager"
+            },
+            {
+              "name": "labels",
+              "value": "={{$node[\"Webhook\"].json[\"alerts\"][0][\"labels\"]}}"
+            }
+          ]
+        }
+      },
+      "id": "create-incident",
+      "name": "Create Incident",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [840, 380]
+    },
+    {
+      "parameters": {
+        "options": {
+          "responseCode": 200
+        },
+        "responseBody": "={\"success\": true, \"action\": \"Alert processed\", \"timestamp\": \"{{$now}}\"}"
+      },
+      "id": "respond",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1060, 240]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Check Alert Type",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Alert Type": {
+      "main": [
+        [
+          {
+            "node": "Auto-Scale Deployment",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Create Incident",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Auto-Scale Deployment": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Incident": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

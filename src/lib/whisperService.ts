@@ -6,6 +6,7 @@
 
 import { z } from "zod";
 import { loadConfig } from "./selfHostedConfig";
+import { logger } from "./logger";
 
 // Response validation
 const whisperResponseSchema = z.object({
@@ -72,7 +73,7 @@ export class AudioRecorder {
       };
       
       this.mediaRecorder.start(100); // Collect data every 100ms
-      console.log("[AudioRecorder] Recording started");
+      logger.debug("[AudioRecorder] Recording started");
     } catch (error) {
       console.error("[AudioRecorder] Failed to start:", error);
       throw new Error("Microphone access denied or unavailable");
@@ -89,7 +90,7 @@ export class AudioRecorder {
       this.mediaRecorder.onstop = () => {
         const audioBlob = new Blob(this.audioChunks, { type: 'audio/webm' });
         this.cleanup();
-        console.log("[AudioRecorder] Recording stopped, size:", audioBlob.size);
+        logger.debug("[AudioRecorder] Recording stopped, size:", audioBlob.size);
         resolve(audioBlob);
       };
 
@@ -128,16 +129,26 @@ export async function transcribeAudio(
   const model = config?.model || "base";
   const language = config?.language || "en";
 
-  console.log(`[Whisper] Transcribing audio (${audioBlob.size} bytes) via ${whisperUrl}`);
+  logger.debug(`[Whisper] Transcribing audio (${audioBlob.size} bytes) via ${whisperUrl}`);
 
-  // Convert webm to wav if needed (some Whisper servers prefer wav)
+  // Determine the proper file extension based on MIME type
+  const mimeType = audioBlob.type || "audio/webm";
+  const extension = mimeType.includes("wav") ? "wav"
+    : mimeType.includes("mp3") ? "mp3"
+    : mimeType.includes("ogg") ? "ogg"
+    : mimeType.includes("m4a") ? "m4a"
+    : "webm";
+
   const formData = new FormData();
-  formData.append("file", audioBlob, "audio.webm");
+  formData.append("file", audioBlob, `audio.${extension}`);
   formData.append("model", model);
-  
+
   if (language) {
     formData.append("language", language);
   }
+
+  // Add response format for compatibility
+  formData.append("response_format", "json");
 
   // Different API endpoints for various Whisper server implementations
   const endpoints = [
@@ -168,7 +179,7 @@ export async function transcribeAudio(
     
     try {
       const result = await tryTranscribe(endpoint, formData, config?.apiKey);
-      console.log(`[Whisper] Success with fallback endpoint: ${endpoint}`);
+      logger.debug(`[Whisper] Success with fallback endpoint: ${endpoint}`);
       return result;
     } catch (error) {
       lastError = error instanceof Error ? error : new Error(String(error));
@@ -244,8 +255,8 @@ export async function testWhisperConnection(): Promise<{
   const startTime = Date.now();
 
   try {
-    // Try health check endpoint
-    const healthResponse = await fetch(`${whisperUrl}/health`, {
+    // Try openapi.json endpoint (Whisper doesn't have /health)
+    const healthResponse = await fetch(`${whisperUrl}/openapi.json`, {
       method: "GET",
       signal: AbortSignal.timeout(5000),
     });
@@ -257,14 +268,14 @@ export async function testWhisperConnection(): Promise<{
       };
     }
 
-    // Try root endpoint
+    // Try root endpoint (returns 307 redirect to /docs)
     const rootResponse = await fetch(whisperUrl, {
       method: "GET",
       signal: AbortSignal.timeout(5000),
     });
 
     return {
-      connected: rootResponse.ok || rootResponse.status < 500,
+      connected: rootResponse.ok || rootResponse.status === 307 || rootResponse.status < 500,
       latency: Date.now() - startTime,
     };
   } catch (error) {

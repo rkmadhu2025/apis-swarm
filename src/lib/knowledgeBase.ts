@@ -748,6 +748,37 @@ Environment Variables:
 | __LGW__ | Login Warning (count) | 3 |`,
     keywords: ["template", "variables", "configuration", "thresholds"],
   },
+  {
+    id: "db-001",
+    category: "Database Credentials",
+    title: "Production Cluster Database Details",
+    content: `Detailed credentials for the production Kubernetes cluster databases:
+
+- PostgreSQL:
+  Host: pg-cluster
+  User: postgres
+  Password: Le#!Finspot2026!
+  Port: 5432
+
+- MySQL:
+  Host: mysql-master
+  User: root
+  Password: Le#!Finspot2026!
+  Port: 3306
+
+- MongoDB:
+  Host: mongodb-svc
+  User: root
+  Password: Le#!Finspot2026!
+  Port: 27017
+  Application User: appuser / Le#!AppUser2026!
+
+- Redis:
+  Host: redis-master
+  Password: Le#!Finspot2026!
+  Port: 6379`,
+    keywords: ["database", "postgres", "mysql", "mongodb", "redis", "credentials", "passwords"],
+  },
 ];
 
 // Simple RAG search function with improved scoring

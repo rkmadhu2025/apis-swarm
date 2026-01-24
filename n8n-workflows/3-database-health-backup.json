@@ -1,0 +1,126 @@
+{
+  "name": "NexusOps - DB Health & Backup",
+  "settings": {},
+  "nodes": [
+    {
+      "parameters": {
+        "path": "db/health-check",
+        "options": {}
+      },
+      "id": "webhook-db",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [400, 240]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT 1;",
+        "additionalFields": {
+          "database": "postgres"
+        }
+      },
+      "id": "pg-check",
+      "name": "Postgres Check",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2,
+      "position": [620, 100],
+      "credentials": {
+        "postgres": {
+          "id": "pg-prod-creds"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "command": "pg_dump -h pg-cluster -U postgres > /backups/pg_$(date +%F).sql"
+      },
+      "id": "pg-backup",
+      "name": "Execute Backup",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [840, 100]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT 1;"
+      },
+      "id": "mysql-check",
+      "name": "MySQL Check",
+      "type": "n8n-nodes-base.mySql",
+      "typeVersion": 2,
+      "position": [620, 380],
+      "credentials": {
+        "mySql": {
+          "id": "mysql-prod-creds"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {
+          "responseCode": 200
+        },
+        "responseBody": "={\n  \"success\": true,\n  \"message\": \"Database health check and backup cycle initiated for all clusters.\",\n  \"timestamp\": \"{{$now}}\"\n}"
+      },
+      "id": "res-db",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1100, 240]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Postgres Check",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "MySQL Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres Check": {
+      "main": [
+        [
+          {
+            "node": "Execute Backup",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Backup": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MySQL Check": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

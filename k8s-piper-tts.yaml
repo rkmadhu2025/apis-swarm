@@ -1,0 +1,170 @@
+---
+# Piper TTS Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: piper-tts
+  namespace: devops-voice-agent
+  labels:
+    app: piper-tts
+    component: tts
+spec:
+  type: ClusterIP
+  selector:
+    app: piper-tts
+  ports:
+    - name: http
+      port: 5500
+      targetPort: 5500
+      protocol: TCP
+
+---
+# Piper TTS Deployment
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: piper-tts
+  namespace: devops-voice-agent
+  labels:
+    app: piper-tts
+    component: tts
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: piper-tts
+  template:
+    metadata:
+      labels:
+        app: piper-tts
+        component: tts
+    spec:
+      containers:
+      - name: piper
+        # Using Coqui TTS - production-ready open source TTS
+        image: ghcr.io/coqui-ai/tts:latest
+        ports:
+        - name: http
+          containerPort: 5500
+          protocol: TCP
+
+        # Coqui TTS server command
+        command: ["tts-server"]
+        args:
+          - "--model_name"
+          - "tts_models/en/ljspeech/tacotron2-DDC"
+          - "--port"
+          - "5500"
+
+        # Health checks
+        livenessProbe:
+          httpGet:
+            path: /
+            port: 5500
+          initialDelaySeconds: 60
+          periodSeconds: 30
+          timeoutSeconds: 5
+          failureThreshold: 3
+
+        readinessProbe:
+          httpGet:
+            path: /
+            port: 5500
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 3
+          failureThreshold: 3
+
+        # Resource limits (production-grade)
+        resources:
+          requests:
+            cpu: 250m
+            memory: 256Mi
+          limits:
+            cpu: 1000m
+            memory: 1Gi
+
+        # Environment variables for Piper configuration
+        env:
+        - name: PIPER_VOICE
+          value: "en_US-lessac-medium"
+        - name: PIPER_LENGTH_SCALE
+          value: "1.0"
+        - name: PIPER_NOISE_SCALE
+          value: "0.667"
+        - name: PIPER_NOISE_W
+          value: "0.8"
+
+        # Volume mount for voice models (optional - for caching)
+        volumeMounts:
+        - name: models-cache
+          mountPath: /data
+
+      # Volumes
+      volumes:
+      - name: models-cache
+        emptyDir:
+          sizeLimit: 2Gi
+
+---
+# Horizontal Pod Autoscaler for Piper TTS
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: piper-tts-hpa
+  namespace: devops-voice-agent
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: piper-tts
+  minReplicas: 2
+  maxReplicas: 5
+  metrics:
+  - type: Resource
+    resource:
+      name: cpu
+      target:
+        type: Utilization
+        averageUtilization: 70
+  - type: Resource
+    resource:
+      name: memory
+      target:
+        type: Utilization
+        averageUtilization: 80
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 300
+      policies:
+      - type: Percent
+        value: 50
+        periodSeconds: 60
+    scaleUp:
+      stabilizationWindowSeconds: 60
+      policies:
+      - type: Percent
+        value: 100
+        periodSeconds: 30
+      - type: Pods
+        value: 2
+        periodSeconds: 30
+      selectPolicy: Max
+
+---
+# PodDisruptionBudget for high availability
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: piper-tts-pdb
+  namespace: devops-voice-agent
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: piper-tts

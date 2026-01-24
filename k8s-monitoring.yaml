@@ -1,0 +1,225 @@
+---
+# ServiceMonitor for Prometheus scraping
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: devops-voice-agent-monitor
+  namespace: devops-voice-agent
+  labels:
+    app: devops-voice-agent
+    prometheus: kube-prometheus
+spec:
+  selector:
+    matchLabels:
+      app: devops-voice-agent
+  endpoints:
+  - port: http
+    interval: 30s
+    path: /metrics
+    scheme: http
+
+---
+# PrometheusRule for Alerting
+apiVersion: monitoring.coreos.com/v1
+kind:PrometheusRule
+metadata:
+  name: devops-voice-agent-alerts
+  namespace: devops-voice-agent
+  labels:
+    app: devops-voice-agent
+    prometheus: kube-prometheus
+spec:
+  groups:
+  - name: devops-voice-agent.rules
+    interval: 30s
+    rules:
+
+    # Pod availability alerts
+    - alert: DevOpsVoiceAgentDown
+      expr: up{job="devops-voice-agent"} == 0
+      for: 2m
+      labels:
+        severity: critical
+        component: frontend
+      annotations:
+        summary: "DevOps Voice Agent is down"
+        description: "DevOps Voice Agent {{ $labels.instance }} has been down for more than 2 minutes."
+
+    - alert: DevOpsVoiceAgentPodRestarting
+      expr: rate(kube_pod_container_status_restarts_total{namespace="devops-voice-agent",pod=~"devops-voice-agent-.*"}[15m]) > 0
+      for: 5m
+      labels:
+        severity: warning
+        component: frontend
+      annotations:
+        summary: "DevOps Voice Agent pod restarting"
+        description: "Pod {{ $labels.pod }} is restarting frequently."
+
+    # Resource utilization alerts
+    - alert: DevOpsVoiceAgentHighCPU
+      expr: sum(rate(container_cpu_usage_seconds_total{namespace="devops-voice-agent",pod=~"devops-voice-agent-.*"}[5m])) by (pod) > 0.8
+      for: 10m
+      labels:
+        severity: warning
+        component: frontend
+      annotations:
+        summary: "High CPU usage on DevOps Voice Agent"
+        description: "Pod {{ $labels.pod }} is using more than 80% CPU for 10 minutes."
+
+    - alert: DevOpsVoiceAgentHighMemory
+      expr: sum(container_memory_usage_bytes{namespace="devops-voice-agent",pod=~"devops-voice-agent-.*"}) by (pod) / sum(container_spec_memory_limit_bytes{namespace="devops-voice-agent",pod=~"devops-voice-agent-.*"}) by (pod) > 0.9
+      for: 10m
+      labels:
+        severity: warning
+        component: frontend
+      annotations:
+        summary: "High memory usage on DevOps Voice Agent"
+        description: "Pod {{ $labels.pod }} is using more than 90% of memory limit."
+
+    # Replica count alerts
+    - alert: DevOpsVoiceAgentReplicasMismatch
+      expr: kube_deployment_spec_replicas{namespace="devops-voice-agent",deployment="devops-voice-agent"} != kube_deployment_status_replicas_available{namespace="devops-voice-agent",deployment="devops-voice-agent"}
+      for: 5m
+      labels:
+        severity: warning
+        component: frontend
+      annotations:
+        summary: "DevOps Voice Agent replicas mismatch"
+        description: "Desired replicas ({{ $value }}) does not match available replicas."
+
+    # Whisper STT alerts
+    - alert: WhisperSTTDown
+      expr: up{job="whisper-stt"} == 0
+      for: 2m
+      labels:
+        severity: critical
+        component: stt
+      annotations:
+        summary: "Whisper STT service is down"
+        description: "Whisper STT {{ $labels.instance }} has been down for more than 2 minutes."
+
+    - alert: WhisperSTTHighMemory
+      expr: sum(container_memory_usage_bytes{namespace="devops-voice-agent",pod=~"whisper-stt-.*"}) / sum(container_spec_memory_limit_bytes{namespace="devops-voice-agent",pod=~"whisper-stt-.*"}) > 0.9
+      for: 10m
+      labels:
+        severity: warning
+        component: stt
+      annotations:
+        summary: "Whisper STT high memory usage"
+        description: "Whisper STT is using more than 90% memory (current: {{ $value | humanizePercentage }})."
+
+    # Piper TTS alerts
+    - alert: PiperTTSDown
+      expr: up{job="piper-tts"} == 0
+      for: 2m
+      labels:
+        severity: warning
+        component: tts
+      annotations:
+        summary: "Piper TTS service is down"
+        description: "Piper TTS {{ $labels.instance }} has been down for more than 2 minutes. TTS may fallback to ElevenLabs."
+
+    # Pod pending alerts
+    - alert: PodsPending
+      expr: kube_pod_status_phase{namespace="devops-voice-agent",phase="Pending"} > 0
+      for: 5m
+      labels:
+        severity: warning
+      annotations:
+        summary: "Pods stuck in Pending state"
+        description: "{{ $value }} pod(s) in namespace devops-voice-agent are stuck in Pending state."
+
+    # ImagePullBackOff alert
+    - alert: ImagePullBackOff
+      expr: kube_pod_container_status_waiting_reason{namespace="devops-voice-agent",reason="ImagePullBackOff"} > 0
+      for: 2m
+      labels:
+        severity: warning
+      annotations:
+        summary: "Pod has ImagePullBackOff"
+        description: "Pod {{ $labels.pod }} cannot pull container image."
+
+    # CrashLoopBackOff alert
+    - alert: CrashLoopBackOff
+      expr: kube_pod_container_status_waiting_reason{namespace="devops-voice-agent",reason="CrashLoopBackOff"} > 0
+      for: 2m
+      labels:
+        severity: critical
+      annotations:
+        summary: "Pod in CrashLoopBackOff"
+        description: "Pod {{ $labels.pod }} is in CrashLoopBackOff state."
+
+---
+# Grafana Dashboard ConfigMap
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: devops-voice-agent-dashboard
+  namespace: devops-voice-agent
+  labels:
+    grafana_dashboard: "1"
+data:
+  devops-voice-agent.json: |
+    {
+      "dashboard": {
+        "title": "DevOps Voice Agent - Production Dashboard",
+        "tags": ["voice-agent", "production"],
+        "timezone": "browser",
+        "panels": [
+          {
+            "title": "Pod Status",
+            "type": "stat",
+            "targets": [
+              {
+                "expr": "kube_pod_status_phase{namespace=\"devops-voice-agent\",phase=\"Running\"}"
+              }
+            ]
+          },
+          {
+            "title": "CPU Usage",
+            "type": "graph",
+            "targets": [
+              {
+                "expr": "sum(rate(container_cpu_usage_seconds_total{namespace=\"devops-voice-agent\"}[5m])) by (pod)"
+              }
+            ]
+          },
+          {
+            "title": "Memory Usage",
+            "type": "graph",
+            "targets": [
+              {
+                "expr": "sum(container_memory_usage_bytes{namespace=\"devops-voice-agent\"}) by (pod)"
+              }
+            ]
+          },
+          {
+            "title": "Network I/O",
+            "type": "graph",
+            "targets": [
+              {
+                "expr": "sum(rate(container_network_receive_bytes_total{namespace=\"devops-voice-agent\"}[5m])) by (pod)"
+              }
+            ]
+          },
+          {
+            "title": "Pod Restarts",
+            "type": "graph",
+            "targets": [
+              {
+                "expr": "kube_pod_container_status_restarts_total{namespace=\"devops-voice-agent\"}"
+              }
+            ]
+          },
+          {
+            "title": "Deployment Replicas",
+            "type": "stat",
+            "targets": [
+              {
+                "expr": "kube_deployment_status_replicas_available{namespace=\"devops-voice-agent\"}"
+              }
+            ]
+          }
+        ]
+      }
+    }

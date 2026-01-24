@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { loadConfig } from "./selfHostedConfig";
 import { type N8nWorkflow, type WorkflowExecution } from "./n8nWorkflows";
+import { logger } from "./logger";
 
 // Input validation schemas
 const webhookParamsSchema = z.record(
@@ -19,6 +20,31 @@ const n8nResponseSchema = z.object({
   message: z.string().optional(),
   error: z.string().optional(),
 }).passthrough();
+
+// Retry configuration for production reliability
+interface RetryConfig {
+  maxRetries: number;
+  baseDelay: number;
+  maxDelay: number;
+  retryableStatuses: number[];
+}
+
+const DEFAULT_RETRY_CONFIG: RetryConfig = {
+  maxRetries: 3,
+  baseDelay: 1000,
+  maxDelay: 10000,
+  retryableStatuses: [408, 429, 500, 502, 503, 504],
+};
+
+// Sleep utility for retry delays
+const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+
+// Calculate exponential backoff with jitter
+function getRetryDelay(attempt: number, config: RetryConfig): number {
+  const exponentialDelay = config.baseDelay * Math.pow(2, attempt);
+  const jitter = Math.random() * 0.3 * exponentialDelay;
+  return Math.min(exponentialDelay + jitter, config.maxDelay);
+}
 
 export interface N8nConnectionStatus {
   connected: boolean;
@@ -46,10 +72,11 @@ function getAuthHeaders(apiKey?: string): HeadersInit {
   return headers;
 }
 
-// Test connection to n8n instance
+// Test connection to n8n instance with comprehensive checks
 export async function testN8nConnection(): Promise<N8nConnectionStatus> {
   const config = loadConfig();
   const baseUrl = config.n8n.baseUrl;
+  const apiToken = import.meta.env.VITE_N8N_API_TOKEN || config.n8n.apiKey;
 
   if (!baseUrl) {
     return {
@@ -59,56 +86,148 @@ export async function testN8nConnection(): Promise<N8nConnectionStatus> {
     };
   }
 
+  // Validate URL format
   try {
-    // Try to reach n8n health endpoint
-    const response = await fetch(`${baseUrl}/healthz`, {
-      method: "GET",
-      headers: getAuthHeaders(config.n8n.apiKey),
-      signal: AbortSignal.timeout(5000),
-    });
-
-    if (response.ok) {
-      return {
-        connected: true,
-        version: response.headers.get("x-n8n-version") || "unknown",
-        lastChecked: new Date(),
-      };
-    }
-
-    // If healthz fails, try the webhook base path
-    const webhookTest = await fetch(`${baseUrl}${config.n8n.webhookPath}`, {
-      method: "GET",
-      headers: getAuthHeaders(config.n8n.apiKey),
-      signal: AbortSignal.timeout(5000),
-    });
-
-    return {
-      connected: webhookTest.status !== 0,
-      error: webhookTest.ok ? undefined : `HTTP ${webhookTest.status}`,
-      lastChecked: new Date(),
-    };
-  } catch (error) {
-    const errorMessage = error instanceof Error ? error.message : "Connection failed";
+    new URL(baseUrl);
+  } catch {
     return {
       connected: false,
-      error: errorMessage.includes("timeout") ? "Connection timeout" : errorMessage,
+      error: "Invalid n8n URL format",
       lastChecked: new Date(),
     };
   }
+
+  const headers: HeadersInit = {
+    "Accept": "application/json",
+    "Content-Type": "application/json",
+  };
+
+  if (apiToken) {
+    headers["Authorization"] = `Bearer ${apiToken}`;
+  }
+
+  // Test endpoints in order of preference
+  const testEndpoints = [
+    { path: "/healthz", method: "GET", requiresAuth: false },
+    { path: "/api/v1/workflows", method: "GET", requiresAuth: true },
+    { path: "/", method: "HEAD", requiresAuth: false },
+  ];
+
+  for (const endpoint of testEndpoints) {
+    try {
+      const testHeaders = endpoint.requiresAuth ? headers : { "Accept": "application/json" };
+
+      const response = await fetch(`${baseUrl}${endpoint.path}`, {
+        method: endpoint.method,
+        headers: testHeaders,
+        signal: AbortSignal.timeout(10000),
+      });
+
+      if (response.ok) {
+        const version = response.headers.get("x-n8n-version") || undefined;
+        logger.info("[n8n] Connection test successful", {
+          endpoint: endpoint.path,
+          version
+        });
+
+        return {
+          connected: true,
+          version,
+          lastChecked: new Date(),
+        };
+      }
+
+      // If 401/403 on authenticated endpoint, connection works but auth failed
+      if ((response.status === 401 || response.status === 403) && endpoint.requiresAuth) {
+        return {
+          connected: true,
+          version: response.headers.get("x-n8n-version") || undefined,
+          error: "Authentication required - check API token",
+          lastChecked: new Date(),
+        };
+      }
+
+    } catch (error) {
+      // Continue to next endpoint
+      logger.debug(`[n8n] Endpoint ${endpoint.path} check failed`, {
+        error: error instanceof Error ? error.message : "Unknown"
+      });
+    }
+  }
+
+  // All endpoints failed
+  logger.warn("[n8n] All connection tests failed", { baseUrl });
+
+  return {
+    connected: false,
+    error: "Cannot reach n8n server. Check URL and network connectivity.",
+    lastChecked: new Date(),
+  };
 }
 
-// Execute a workflow via webhook
-export async function executeN8nWorkflow(
-  workflow: N8nWorkflow,
-  params: Record<string, string | number | boolean>
-): Promise<N8nExecutionResult> {
+// Test if a specific workflow webhook is accessible
+export async function testWorkflowWebhook(workflow: N8nWorkflow): Promise<{
+  accessible: boolean;
+  error?: string;
+}> {
   const config = loadConfig();
   const baseUrl = config.n8n.baseUrl;
   const webhookUrl = `${baseUrl}${workflow.webhookPath}`;
 
+  try {
+    // Use OPTIONS request to check if webhook exists without triggering it
+    const response = await fetch(webhookUrl, {
+      method: "OPTIONS",
+      headers: {
+        "Accept": "application/json",
+      },
+      signal: AbortSignal.timeout(5000),
+    });
+
+    // n8n webhooks typically return 200 or 204 for OPTIONS
+    if (response.ok || response.status === 204) {
+      return { accessible: true };
+    }
+
+    // 404 means workflow not found or not active
+    if (response.status === 404) {
+      return {
+        accessible: false,
+        error: "Workflow webhook not found. Ensure the workflow is active in n8n."
+      };
+    }
+
+    return {
+      accessible: false,
+      error: `Unexpected response: HTTP ${response.status}`
+    };
+
+  } catch (error) {
+    return {
+      accessible: false,
+      error: error instanceof Error ? error.message : "Connection failed"
+    };
+  }
+}
+
+// Execute a workflow via webhook with retry logic
+export async function executeN8nWorkflow(
+  workflow: N8nWorkflow,
+  params: Record<string, string | number | boolean>,
+  retryConfig: Partial<RetryConfig> = {}
+): Promise<N8nExecutionResult> {
+  const config = loadConfig();
+  const baseUrl = config.n8n.baseUrl;
+  const webhookUrl = `${baseUrl}${workflow.webhookPath}`;
+  const finalRetryConfig = { ...DEFAULT_RETRY_CONFIG, ...retryConfig };
+
   // Validate parameters
   const validationResult = webhookParamsSchema.safeParse(params);
   if (!validationResult.success) {
+    logger.error("[n8n] Parameter validation failed", {
+      workflow: workflow.id,
+      error: validationResult.error.message
+    });
     return {
       execution: {
         id: `exec-${Date.now()}`,
@@ -128,73 +247,162 @@ export async function executeN8nWorkflow(
     startedAt: new Date(),
   };
 
-  console.log(`[n8n] Triggering workflow: ${workflow.name}`);
-  console.log(`[n8n] Webhook URL: ${webhookUrl}`);
-  console.log(`[n8n] Parameters:`, params);
+  logger.info(`[n8n] Triggering workflow: ${workflow.name}`, {
+    webhookUrl,
+    params: Object.keys(params),
+    maxRetries: finalRetryConfig.maxRetries
+  });
 
-  try {
-    const response = await fetch(webhookUrl, {
-      method: "POST",
-      headers: getAuthHeaders(config.n8n.apiKey),
-      body: JSON.stringify({
-        ...params,
-        _source: "devops-voice-agent",
-        _timestamp: new Date().toISOString(),
-        _workflowId: workflow.id,
-      }),
-      signal: AbortSignal.timeout(30000), // 30 second timeout
-    });
+  let lastError: Error | null = null;
+  let lastResponse: Response | null = null;
 
-    const responseText = await response.text();
-    let responseData: unknown;
-
+  // Retry loop for transient failures
+  for (let attempt = 0; attempt <= finalRetryConfig.maxRetries; attempt++) {
     try {
-      responseData = JSON.parse(responseText);
-    } catch {
-      responseData = { raw: responseText };
-    }
-
-    if (!response.ok) {
-      execution.status = "failed";
-      execution.completedAt = new Date();
-      execution.error = `HTTP ${response.status}: ${response.statusText}`;
-      
-      if (response.status === 401 || response.status === 403) {
-        execution.error = "Authentication failed. Check your n8n API key.";
-      } else if (response.status === 404) {
-        execution.error = `Webhook not found: ${workflow.webhookPath}. Ensure the workflow is active.`;
+      if (attempt > 0) {
+        const delay = getRetryDelay(attempt - 1, finalRetryConfig);
+        logger.info(`[n8n] Retry attempt ${attempt}/${finalRetryConfig.maxRetries} after ${delay}ms`, {
+          workflow: workflow.id
+        });
+        await sleep(delay);
       }
+
+      const response = await fetch(webhookUrl, {
+        method: "POST",
+        headers: getAuthHeaders(config.n8n.apiKey),
+        body: JSON.stringify({
+          ...params,
+          _source: "devops-voice-agent",
+          _timestamp: new Date().toISOString(),
+          _workflowId: workflow.id,
+          _attempt: attempt + 1,
+        }),
+        signal: AbortSignal.timeout(30000), // 30 second timeout per request
+      });
+
+      lastResponse = response;
+
+      // Check if we should retry based on status code
+      if (!response.ok && finalRetryConfig.retryableStatuses.includes(response.status)) {
+        if (attempt < finalRetryConfig.maxRetries) {
+          logger.warn(`[n8n] Retryable error ${response.status}, will retry`, {
+            workflow: workflow.id,
+            attempt
+          });
+          continue;
+        }
+      }
+
+      const responseText = await response.text();
+      let responseData: unknown;
+
+      try {
+        responseData = JSON.parse(responseText);
+      } catch {
+        responseData = { raw: responseText };
+      }
+
+      if (!response.ok) {
+        execution.status = "failed";
+        execution.completedAt = new Date();
+
+        if (response.status === 401 || response.status === 403) {
+          execution.error = "Authentication failed. Check your n8n API key or workflow permissions.";
+        } else if (response.status === 404) {
+          execution.error = `Webhook not found: ${workflow.webhookPath}. Ensure the workflow is active in n8n.`;
+        } else if (response.status === 400) {
+          execution.error = `Bad request: The workflow rejected the parameters. ${responseText}`;
+        } else {
+          execution.error = `HTTP ${response.status}: ${response.statusText}`;
+        }
+
+        logger.error(`[n8n] Workflow execution failed`, {
+          workflow: workflow.id,
+          status: response.status,
+          error: execution.error
+        });
+
+        return { execution, rawResponse: responseData };
+      }
+
+      // Parse and validate successful response
+      const parsed = n8nResponseSchema.safeParse(responseData);
+
+      if (!parsed.success) {
+        logger.warn(`[n8n] Response validation warning`, {
+          workflow: workflow.id,
+          issues: parsed.error.issues.map(i => i.message),
+        });
+        // Continue anyway - schema is permissive with passthrough
+      }
+
+      execution.status = "success";
+      execution.completedAt = new Date();
+      execution.output = formatWorkflowOutput(workflow, parsed.success ? parsed.data : responseData);
+
+      logger.info(`[n8n] Workflow completed successfully`, {
+        workflow: workflow.id,
+        duration: execution.completedAt.getTime() - execution.startedAt.getTime()
+      });
+
+      // Save to execution history
+      saveExecution(execution);
 
       return { execution, rawResponse: responseData };
-    }
 
-    // Parse successful response
-    const parsed = n8nResponseSchema.safeParse(responseData);
-    
-    execution.status = "success";
-    execution.completedAt = new Date();
-    execution.output = formatWorkflowOutput(workflow, responseData);
+    } catch (error) {
+      lastError = error instanceof Error ? error : new Error(String(error));
 
-    return { execution, rawResponse: responseData };
+      // Check if error is retryable
+      const isRetryable = lastError.name === "TimeoutError" ||
+                          lastError.message.includes("timeout") ||
+                          lastError.message.includes("Failed to fetch") ||
+                          lastError.message.includes("NetworkError") ||
+                          lastError.message.includes("ECONNREFUSED");
 
-  } catch (error) {
-    execution.status = "failed";
-    execution.completedAt = new Date();
-
-    if (error instanceof Error) {
-      if (error.name === "TimeoutError" || error.message.includes("timeout")) {
-        execution.error = "Request timed out. The workflow may still be running.";
-      } else if (error.message.includes("Failed to fetch") || error.message.includes("NetworkError")) {
-        execution.error = `Cannot reach n8n at ${baseUrl}. Check if n8n is running.`;
-      } else {
-        execution.error = error.message;
+      if (isRetryable && attempt < finalRetryConfig.maxRetries) {
+        logger.warn(`[n8n] Retryable network error, will retry`, {
+          workflow: workflow.id,
+          attempt,
+          error: lastError.message
+        });
+        continue;
       }
-    } else {
-      execution.error = "Unknown error occurred";
-    }
 
-    return { execution };
+      break;
+    }
   }
+
+  // All retries exhausted
+  execution.status = "failed";
+  execution.completedAt = new Date();
+
+  if (lastError) {
+    if (lastError.name === "TimeoutError" || lastError.message.includes("timeout")) {
+      execution.error = "Request timed out after all retries. The n8n server may be overloaded.";
+    } else if (lastError.message.includes("Failed to fetch") || lastError.message.includes("NetworkError")) {
+      execution.error = `Cannot reach n8n at ${baseUrl}. Check if n8n is running and accessible.`;
+    } else if (lastError.message.includes("ECONNREFUSED")) {
+      execution.error = `Connection refused to ${baseUrl}. n8n server may not be running.`;
+    } else {
+      execution.error = lastError.message;
+    }
+  } else if (lastResponse) {
+    execution.error = `HTTP ${lastResponse.status}: ${lastResponse.statusText}`;
+  } else {
+    execution.error = "Unknown error occurred after all retries";
+  }
+
+  logger.error(`[n8n] Workflow execution failed after retries`, {
+    workflow: workflow.id,
+    error: execution.error,
+    retries: finalRetryConfig.maxRetries
+  });
+
+  // Save failed execution to history
+  saveExecution(execution);
+
+  return { execution };
 }
 
 // Format workflow output for display

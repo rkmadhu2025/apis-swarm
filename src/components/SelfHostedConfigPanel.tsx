@@ -31,6 +31,7 @@ import {
 import { testN8nConnection, type N8nConnectionStatus } from "@/lib/n8nService";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
+import { useSecurityAudit } from "@/lib/securityAudit";
 
 interface ConfigSectionProps {
   title: string;
@@ -90,6 +91,8 @@ function ConfigSelect({ label, value, onChange, options }: ConfigSelectProps) {
         value={value}
         onChange={(e) => onChange(e.target.value)}
         className="bg-background border border-border rounded px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-primary"
+        aria-label={label}
+        title={label}
       >
         {options.map(opt => (
           <option key={opt.value} value={opt.value}>{opt.label}</option>
@@ -105,6 +108,7 @@ export function SelfHostedConfigPanel() {
   const [showDocker, setShowDocker] = useState(false);
   const [n8nStatus, setN8nStatus] = useState<N8nConnectionStatus | null>(null);
   const [isTestingN8n, setIsTestingN8n] = useState(false);
+  const { auditConfigChange, auditAccess } = useSecurityAudit();
   
   const validation = validateConfig(config);
 
@@ -118,13 +122,17 @@ export function SelfHostedConfigPanel() {
     
     if (status.connected) {
       toast.success(`Connected to n8n${status.version ? ` v${status.version}` : ""}`);
+      auditAccess("n8n", "connection_test", "success");
     } else {
       toast.error(status.error || "Failed to connect to n8n");
+      auditAccess("n8n", "connection_test", "error");
     }
   }, [config]);
   const handleSave = () => {
     saveConfig(config);
     setSaved(true);
+    auditConfigChange("SelfHosted", "User updated global configuration");
+    toast.success("Configuration saved and audited");
     setTimeout(() => setSaved(false), 2000);
   };
 
@@ -385,11 +393,13 @@ export function SelfHostedConfigPanel() {
           <div className="flex items-center gap-2">
             <input
               type="checkbox"
+              id="enable-stackstorm"
               checked={config.stackstorm?.enabled || false}
               onChange={(e) => updateConfig("stackstorm", "enabled", e.target.checked ? "true" : "")}
               className="rounded border-border"
+              aria-label="Enable StackStorm Integration"
             />
-            <span className="text-sm">Enable StackStorm Integration</span>
+            <label htmlFor="enable-stackstorm" className="text-sm cursor-pointer">Enable StackStorm Integration</label>
           </div>
           <ConfigInput
             label="API URL"

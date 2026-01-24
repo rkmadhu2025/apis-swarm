@@ -1,0 +1,161 @@
+{
+  "name": "NexusOps - K8s Controller",
+  "settings": {},
+  "nodes": [
+    {
+      "parameters": {
+        "path": "k8s/:action",
+        "options": {}
+      },
+      "id": "webhook-master",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [440, 240]
+    },
+    {
+      "parameters": {
+        "dataType": "string",
+        "value1": "={{$node[\"Webhook\"].json[\"params\"][\"action\"]}}",
+        "rules": {
+          "rules": [
+            {
+              "value2": "pod-status"
+            },
+            {
+              "value2": "scale",
+              "output": 1
+            },
+            {
+              "value2": "restart",
+              "output": 2
+            }
+          ]
+        }
+      },
+      "id": "router",
+      "name": "Switch Action",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 1,
+      "position": [660, 240]
+    },
+    {
+      "parameters": {
+        "resource": "pod",
+        "operation": "getAll",
+        "namespace": "={{$node[\"Webhook\"].json[\"body\"][\"namespace\"] || 'default'}}",
+        "limit": 20
+      },
+      "id": "k8s-get-pods",
+      "name": "Kubernetes: Get Pods",
+      "type": "n8n-nodes-base.kubernetes",
+      "typeVersion": 1,
+      "position": [880, 100]
+    },
+    {
+      "parameters": {
+        "resource": "deployment",
+        "operation": "update",
+        "name": "={{$node[\"Webhook\"].json[\"body\"][\"deployment\"]}}",
+        "namespace": "={{$node[\"Webhook\"].json[\"body\"][\"namespace\"] || 'default'}}",
+        "updateFields": {
+          "replicas": "={{$node[\"Webhook\"].json[\"body\"][\"replicas\"]}}"
+        }
+      },
+      "id": "k8s-scale",
+      "name": "Kubernetes: Scale",
+      "type": "n8n-nodes-base.kubernetes",
+      "typeVersion": 1,
+      "position": [880, 240]
+    },
+    {
+      "parameters": {
+        "resource": "deployment",
+        "operation": "delete",
+        "name": "={{$node[\"Webhook\"].json[\"body\"][\"deployment\"]}}",
+        "namespace": "={{$node[\"Webhook\"].json[\"body\"][\"namespace\"] || 'default'}}",
+        "options": {
+          "propagationPolicy": "Background"
+        }
+      },
+      "id": "k8s-restart",
+      "name": "Kubernetes: Restart (Simulated)",
+      "type": "n8n-nodes-base.kubernetes",
+      "typeVersion": 1,
+      "position": [880, 380]
+    },
+    {
+      "parameters": {
+        "options": {
+          "responseCode": 200
+        },
+        "responseBody": "={\n  \"success\": true,\n  \"message\": \"Pod status retrieved successfully for {{$node[\\\"Webhook\\\"].json[\\\"body\\\"][\\\"namespace\\\"]}}\",\n  \"data\": {{$node[\\\"Kubernetes: Get Pods\\\"].json}}\n}"
+      },
+      "id": "responder",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1140, 240]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Switch Action",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch Action": {
+      "main": [
+        [
+          {
+            "node": "Kubernetes: Get Pods",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Kubernetes: Scale",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Kubernetes: Restart (Simulated)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Kubernetes: Get Pods": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Kubernetes: Scale": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

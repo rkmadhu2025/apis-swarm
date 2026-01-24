@@ -6,6 +6,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { toast } from "sonner";
 import { AudioRecorder, transcribeAudio, testWhisperConnection, getMockTranscription } from "@/lib/whisperService";
 import { speakWithTTS, stopTTS, testTTSConnection, isTTSPlaying, type TTSProviderStatus } from "@/lib/ttsProviderService";
+import { logger } from "@/lib/logger";
 
 interface Message {
   id: string;
@@ -73,14 +74,14 @@ export function DevOpsChatbot() {
       const whisperResult = await testWhisperConnection();
       setWhisperConnected(whisperResult.connected);
       if (whisperResult.connected) {
-        console.log("[DevOpsChatbot] Whisper connected, latency:", whisperResult.latency, "ms");
+        logger.debug("[DevOpsChatbot] Whisper connected", { latency: whisperResult.latency });
       }
       
       // Check TTS
       const ttsResult = await testTTSConnection();
       setTtsStatus(ttsResult);
       if (ttsResult.connected) {
-        console.log("[DevOpsChatbot] TTS connected:", ttsResult.provider, "quality:", ttsResult.quality);
+        logger.debug("[DevOpsChatbot] TTS connected", { provider: ttsResult.provider, quality: ttsResult.quality });
       }
     };
     checkConnections();
@@ -474,11 +475,14 @@ export function DevOpsChatbot() {
                 exit={{ opacity: 0, y: -10 }}
                 className={`flex gap-3 ${message.role === "user" ? "flex-row-reverse" : ""}`}
               >
-                <div className={`w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 ${
-                  message.role === "user" 
-                    ? "bg-gradient-to-br from-aurora-2 to-aurora-3" 
-                    : "bg-gradient-to-br from-aurora-1 to-aurora-2"
-                }`}>
+                <div 
+                  className={`w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 ${
+                    message.role === "user" 
+                      ? "bg-gradient-to-br from-aurora-2 to-aurora-3" 
+                      : "bg-gradient-to-br from-aurora-1 to-aurora-2"
+                  }`}
+                  aria-hidden="true"
+                >
                   {message.role === "user" ? (
                     <User className="w-4 h-4 text-white" />
                   ) : (
@@ -577,11 +581,12 @@ export function DevOpsChatbot() {
             onClick={() => handleSend()}
             disabled={!input.trim() || isLoading || isRecording}
             className="bg-gradient-to-r from-aurora-1 to-aurora-2 hover:opacity-90 rounded-xl px-4"
+            aria-label="Send message"
           >
             {isLoading ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
+              <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
             ) : (
-              <Send className="w-4 h-4" />
+              <Send className="w-4 h-4" aria-hidden="true" />
             )}
           </Button>
         </div>

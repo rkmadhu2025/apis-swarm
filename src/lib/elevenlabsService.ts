@@ -1,5 +1,31 @@
 // ElevenLabs TTS Service - High-quality cloud voice synthesis
-import { supabase } from "@/integrations/supabase/client";
+// Note: Requires Supabase configuration (VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY)
+
+let supabaseClient: any = null;
+
+// Lazy-load supabase to handle missing configuration gracefully
+async function getSupabaseClient() {
+  if (supabaseClient !== null) return supabaseClient;
+
+  const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
+  const supabaseKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+
+  if (!supabaseUrl || !supabaseKey) {
+    console.warn("[ElevenLabs] Supabase not configured - ElevenLabs TTS will not be available");
+    supabaseClient = false; // Mark as unavailable
+    return false;
+  }
+
+  try {
+    const { supabase } = await import("@/integrations/supabase/client");
+    supabaseClient = supabase;
+    return supabase;
+  } catch (error) {
+    console.error("[ElevenLabs] Failed to load Supabase client:", error);
+    supabaseClient = false;
+    return false;
+  }
+}
 
 export interface ElevenLabsVoice {
   voice_id: string;
@@ -31,22 +57,30 @@ const DEFAULT_VOICE_ID = "21m00Tcm4TlvDq8ikWAM"; // Rachel - warm, professional
 // Test ElevenLabs connection via edge function
 export async function testElevenLabsConnection(): Promise<ElevenLabsStatus> {
   try {
+    const supabase = await getSupabaseClient();
+    if (!supabase) {
+      return {
+        connected: false,
+        error: "Supabase not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY."
+      };
+    }
+
     const start = Date.now();
-    
+
     const { data, error } = await supabase.functions.invoke("elevenlabs-tts", {
       body: { action: "test" }
     });
-    
+
     const latency = Date.now() - start;
-    
+
     if (error) {
       return { connected: false, error: error.message };
     }
-    
+
     if (data?.error) {
       return { connected: false, error: data.error };
     }
-    
+
     return {
       connected: true,
       voices: data?.voices || [],
@@ -54,9 +88,9 @@ export async function testElevenLabsConnection(): Promise<ElevenLabsStatus> {
       charactersRemaining: data?.charactersRemaining
     };
   } catch (e) {
-    return { 
-      connected: false, 
-      error: e instanceof Error ? e.message : "Connection failed" 
+    return {
+      connected: false,
+      error: e instanceof Error ? e.message : "Connection failed"
     };
   }
 }
@@ -64,15 +98,21 @@ export async function testElevenLabsConnection(): Promise<ElevenLabsStatus> {
 // Get available voices
 export async function getElevenLabsVoices(): Promise<ElevenLabsVoice[]> {
   try {
+    const supabase = await getSupabaseClient();
+    if (!supabase) {
+      console.warn("[ElevenLabs] Cannot fetch voices - Supabase not configured");
+      return [];
+    }
+
     const { data, error } = await supabase.functions.invoke("elevenlabs-tts", {
       body: { action: "voices" }
     });
-    
+
     if (error || data?.error) {
       console.warn("Failed to fetch voices:", error || data?.error);
       return [];
     }
-    
+
     return data?.voices || [];
   } catch (e) {
     console.warn("Failed to fetch voices:", e);
@@ -86,6 +126,12 @@ export async function synthesizeElevenLabsSpeech(
   options: ElevenLabsOptions = {}
 ): Promise<ArrayBuffer | null> {
   try {
+    const supabase = await getSupabaseClient();
+    if (!supabase) {
+      console.error("[ElevenLabs] Cannot synthesize speech - Supabase not configured");
+      return null;
+    }
+
     const { data, error } = await supabase.functions.invoke("elevenlabs-tts", {
       body: {
         action: "synthesize",
@@ -100,17 +146,17 @@ export async function synthesizeElevenLabsSpeech(
         }
       }
     });
-    
+
     if (error) {
       console.error("ElevenLabs synthesis error:", error);
       return null;
     }
-    
+
     if (data?.error) {
       console.error("ElevenLabs API error:", data.error);
       return null;
     }
-    
+
     // Edge function returns base64 audio
     if (data?.audio) {
       const binaryString = atob(data.audio);
@@ -120,7 +166,7 @@ export async function synthesizeElevenLabsSpeech(
       }
       return bytes.buffer;
     }
-    
+
     return null;
   } catch (e) {
     console.error("ElevenLabs synthesis failed:", e);

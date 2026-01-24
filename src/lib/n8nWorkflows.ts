@@ -1,4 +1,5 @@
 // n8n Workflow Definitions for Self-Hosted DevOps Automation
+import { logger } from "./logger";
 
 export interface N8nWorkflow {
   id: string;
@@ -31,17 +32,18 @@ export interface WorkflowExecution {
 }
 
 // Pre-configured n8n workflows for DevOps
+// Webhook paths match the n8n workflow JSON definitions with route parameters
 export const N8N_WORKFLOWS: N8nWorkflow[] = [
-  // Kubernetes Workflows
+  // Kubernetes Workflows - Using unified k8s/:action pattern
   {
     id: "k8s-pod-status",
     name: "Check Pod Status",
     description: "Get status of all pods in a namespace",
     trigger: "voice",
-    webhookPath: "/webhook/k8s/pod-status",
+    webhookPath: "/webhook/k8s/pod-status",  // Maps to k8s/:action route
     category: "kubernetes",
     parameters: [
-      { name: "namespace", type: "string", required: true, description: "Kubernetes namespace", default: "production" },
+      { name: "namespace", type: "string", required: true, description: "Kubernetes namespace", default: "default" },
     ],
     estimatedDuration: "5s",
   },
@@ -50,11 +52,11 @@ export const N8N_WORKFLOWS: N8nWorkflow[] = [
     name: "Restart Deployment",
     description: "Rolling restart of a Kubernetes deployment",
     trigger: "voice",
-    webhookPath: "/webhook/k8s/restart",
+    webhookPath: "/webhook/k8s/restart",  // Maps to k8s/:action route
     category: "kubernetes",
     parameters: [
       { name: "deployment", type: "string", required: true, description: "Deployment name" },
-      { name: "namespace", type: "string", required: true, description: "Namespace", default: "production" },
+      { name: "namespace", type: "string", required: true, description: "Namespace", default: "default" },
     ],
     estimatedDuration: "30s",
   },
@@ -63,12 +65,12 @@ export const N8N_WORKFLOWS: N8nWorkflow[] = [
     name: "Scale Deployment",
     description: "Scale a deployment to specified replicas",
     trigger: "voice",
-    webhookPath: "/webhook/k8s/scale",
+    webhookPath: "/webhook/k8s/scale",  // Maps to k8s/:action route
     category: "kubernetes",
     parameters: [
       { name: "deployment", type: "string", required: true, description: "Deployment name" },
       { name: "replicas", type: "number", required: true, description: "Number of replicas", default: 3 },
-      { name: "namespace", type: "string", required: true, description: "Namespace", default: "production" },
+      { name: "namespace", type: "string", required: true, description: "Namespace", default: "default" },
     ],
     estimatedDuration: "15s",
   },
@@ -77,11 +79,11 @@ export const N8N_WORKFLOWS: N8nWorkflow[] = [
     name: "Get Pod Logs",
     description: "Retrieve recent logs from a pod",
     trigger: "voice",
-    webhookPath: "/webhook/k8s/logs",
+    webhookPath: "/webhook/k8s/logs",  // Maps to k8s/:action route
     category: "kubernetes",
     parameters: [
       { name: "pod", type: "string", required: true, description: "Pod name or partial match" },
-      { name: "namespace", type: "string", required: true, description: "Namespace", default: "production" },
+      { name: "namespace", type: "string", required: true, description: "Namespace", default: "default" },
       { name: "lines", type: "number", required: false, description: "Number of lines", default: 100 },
     ],
     estimatedDuration: "5s",
@@ -349,9 +351,10 @@ export function executeWorkflow(
   };
   
   // In real implementation, this would call the n8n webhook
-  console.log(`[n8n] Triggering workflow: ${workflow.name}`);
-  console.log(`[n8n] Webhook: ${n8nBaseUrl}${workflow.webhookPath}`);
-  console.log(`[n8n] Parameters:`, params);
+  logger.info(`[n8n:Sim] Triggering workflow: ${workflow.name}`, { 
+    url: `${n8nBaseUrl}${workflow.webhookPath}`,
+    params
+  });
   
   return new Promise((resolve) => {
     execution.status = "running";

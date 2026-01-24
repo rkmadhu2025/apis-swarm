@@ -2,24 +2,67 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <!-- TODO: Set the document title to the name of your application -->
-    <title>Lovable App</title>
-    <meta name="description" content="Lovable Generated Project" />
-    <meta name="author" content="Lovable" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
 
-    <!-- TODO: Update og:title to match your application name -->
-    <meta property="og:title" content="Lovable App" />
-    <meta property="og:description" content="Lovable Generated Project" />
+    <!-- Primary Meta Tags -->
+    <title>DevOps Voice Companion - AI-Powered Infrastructure Management</title>
+    <meta name="title" content="DevOps Voice Companion - AI-Powered Infrastructure Management" />
+    <meta name="description" content="Voice-enabled AI assistant for DevOps infrastructure management. Manage Kubernetes, CI/CD pipelines, monitoring, and incidents with natural voice commands." />
+    <meta name="author" content="FinSpot" />
+    <meta name="keywords" content="DevOps, AI, Voice Assistant, Kubernetes, CI/CD, Monitoring, Infrastructure, Automation" />
+
+    <!-- PWA Meta Tags -->
+    <meta name="theme-color" content="#3b82f6" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="DevOps Voice" />
+    <meta name="application-name" content="DevOps Voice Companion" />
+    <meta name="msapplication-TileColor" content="#3b82f6" />
+    <meta name="msapplication-config" content="/browserconfig.xml" />
+
+    <!-- PWA Manifest -->
+    <link rel="manifest" href="/manifest.json" />
+
+    <!-- Favicon -->
+    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+    <link rel="apple-touch-icon" href="/icon-192.png" />
+
+    <!-- Open Graph / Facebook -->
     <meta property="og:type" content="website" />
-    <meta property="og:image" content="https://lovable.dev/opengraph-image-p98pqg.png" />
+    <meta property="og:url" content="https://devops-voice.finspot.in/" />
+    <meta property="og:title" content="DevOps Voice Companion - AI-Powered Infrastructure Management" />
+    <meta property="og:description" content="Voice-enabled AI assistant for DevOps infrastructure management. Manage Kubernetes, CI/CD pipelines, monitoring, and incidents with natural voice commands." />
+    <meta property="og:image" content="/og-image.png" />
 
+    <!-- Twitter -->
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:site" content="@Lovable" />
-    <meta name="twitter:image" content="https://lovable.dev/opengraph-image-p98pqg.png" />
+    <meta name="twitter:url" content="https://devops-voice.finspot.in/" />
+    <meta name="twitter:title" content="DevOps Voice Companion" />
+    <meta name="twitter:description" content="Voice-enabled AI assistant for DevOps infrastructure management." />
+    <meta name="twitter:image" content="/og-image.png" />
+
+    <!-- Preconnect to external origins for performance -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+
+    <!-- DNS Prefetch for API endpoints -->
+    <link rel="dns-prefetch" href="https://n8n.finspot.in" />
+    <link rel="dns-prefetch" href="https://ollama.finspot.in" />
+    <link rel="dns-prefetch" href="https://livekit.rmadhu.in" />
   </head>
 
   <body>
+    <!-- No-script fallback -->
+    <noscript>
+      <div style="display: flex; align-items: center; justify-content: center; min-height: 100vh; background: #0a0a0a; color: #fff; font-family: system-ui; text-align: center; padding: 2rem;">
+        <div>
+          <h1 style="margin-bottom: 1rem;">JavaScript Required</h1>
+          <p style="color: #a1a1aa;">DevOps Voice Companion requires JavaScript to run. Please enable JavaScript in your browser settings.</p>
+        </div>
+      </div>
+    </noscript>
+
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

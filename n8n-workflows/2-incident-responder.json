@@ -1,0 +1,145 @@
+{
+  "name": "NexusOps - Incident Responder",
+  "settings": {},
+  "nodes": [
+    {
+      "parameters": {
+        "path": "incident/notify",
+        "options": {}
+      },
+      "id": "webhook-incident",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [400, 240]
+    },
+    {
+      "parameters": {
+        "url": "https://fs-le-dev-inc.finspot.in/api/incidents",
+        "method": "POST",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "title",
+              "value": "={{$node[\"Webhook\"].json[\"body\"][\"title\"] || 'Critical Alert from NexusOps'}}"
+            },
+            {
+              "name": "description",
+              "value": "={{$node[\"Webhook\"].json[\"body\"][\"message\"]}}"
+            },
+            {
+              "name": "severity",
+              "value": "={{$node[\"Webhook\"].json[\"body\"][\"severity\"] || 'high'}}"
+            },
+            {
+              "name": "source",
+              "value": "NexusOps Voice AI"
+            },
+            {
+              "name": "timestamp",
+              "value": "={{$now}}"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "id": "create-incident-api",
+      "name": "Create Incident in Platform",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [620, 240]
+    },
+    {
+      "parameters": {
+        "authentication": "headerAuth",
+        "url": "https://api.whatsapp.com/v1/messages",
+        "method": "POST",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "message",
+              "value": "=🚨 New Incident #{{$node[\"Create Incident in Platform\"].json[\"data\"][\"id\"]}} - {{$node[\"Webhook\"].json[\"body\"][\"message\"]}}\n\nView: https://fs-le-dev-inc.finspot.in/incidents/{{$node[\"Create Incident in Platform\"].json[\"data\"][\"id\"]}}"
+            }
+          ]
+        }
+      },
+      "id": "whatsapp-notify",
+      "name": "WhatsApp Notification",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [840, 100]
+    },
+    {
+      "parameters": {
+        "url": "https://teams.microsoft.com/webhook/...",
+        "method": "POST",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "text",
+              "value": "=**New Incident Created**\n\n**ID:** {{$node[\"Create Incident in Platform\"].json[\"data\"][\"id\"]}}\n**Severity:** {{$node[\"Webhook\"].json[\"body\"][\"severity\"]}}\n**Description:** {{$node[\"Webhook\"].json[\"body\"][\"message\"]}}\n\n[View Incident](https://fs-le-dev-inc.finspot.in/incidents/{{$node[\"Create Incident in Platform\"].json[\"data\"][\"id\"]}})"
+            }
+          ]
+        }
+      },
+      "id": "teams-notify",
+      "name": "Teams Notification",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [840, 380]
+    },
+    {
+      "parameters": {
+        "options": {
+          "responseCode": 200
+        },
+        "responseBody": "={\"success\": true, \"incident_id\": {{$node[\"Create Incident in Platform\"].json[\"data\"][\"id\"]}}, \"incident_url\": \"https://fs-le-dev-inc.finspot.in/incidents/{{$node[\"Create Incident in Platform\"].json[\"data\"][\"id\"]}}\", \"timestamp\": \"{{$now}}\"}"
+      },
+      "id": "respond-incident",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1060, 240]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Create Incident in Platform",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Incident in Platform": {
+      "main": [
+        [
+          {
+            "node": "WhatsApp Notification",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Teams Notification",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

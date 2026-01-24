@@ -47,15 +47,23 @@ export function Header() {
           </div>
           
           {/* Notifications */}
-          <button className="relative p-2.5 glass-card hover:border-primary/30 transition-all duration-300 group">
+          <button 
+            className="relative p-2.5 glass-card hover:border-primary/30 transition-all duration-300 group"
+            aria-label="View notifications"
+            title="View notifications"
+          >
             <Bell className="w-5 h-5 text-muted-foreground group-hover:text-primary transition-colors" />
-            <span className="absolute top-1.5 right-1.5 w-2.5 h-2.5 bg-gradient-to-r from-primary to-aurora-2 rounded-full">
+            <span className="absolute top-1.5 right-1.5 w-2.5 h-2.5 bg-gradient-to-r from-primary to-aurora-2 rounded-full" aria-hidden="true">
               <span className="absolute inset-0 bg-primary rounded-full animate-ping opacity-75" />
             </span>
           </button>
           
           {/* Settings */}
-          <button className="p-2.5 glass-card hover:border-primary/30 transition-all duration-300 group">
+          <button 
+            className="p-2.5 glass-card hover:border-primary/30 transition-all duration-300 group"
+            aria-label="Application settings"
+            title="Application settings"
+          >
             <Settings className="w-5 h-5 text-muted-foreground group-hover:text-primary transition-colors group-hover:rotate-90 duration-500" />
           </button>
         </div>

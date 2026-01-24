@@ -6,6 +6,7 @@
 
 import { loadConfig } from "./selfHostedConfig";
 import { getRAGContext } from "./knowledgeBase";
+import { logger } from "./logger";
 
 export interface OllamaMessage {
   role: "system" | "user" | "assistant";
@@ -58,6 +59,23 @@ You have access to the following context from the knowledge base:
 `;
 
 /**
+ * Get auth headers for Ollama requests
+ */
+function getOllamaHeaders(): HeadersInit {
+  const config = loadConfig();
+  const headers: HeadersInit = {
+    "Content-Type": "application/json",
+  };
+
+  if (config.llm.basicAuth?.username) {
+    const credentials = btoa(`${config.llm.basicAuth.username}:${config.llm.basicAuth.password}`);
+    headers["Authorization"] = `Basic ${credentials}`;
+  }
+
+  return headers;
+}
+
+/**
  * Test connection to Ollama
  */
 export async function testOllamaConnection(): Promise<OllamaConnectionStatus> {
@@ -68,9 +86,11 @@ export async function testOllamaConnection(): Promise<OllamaConnectionStatus> {
 
   try {
     // Try to get list of models
+    // FIXED: Increased timeout to 30s for CPU-based Ollama (model loading takes time)
     const response = await fetch(`${baseUrl}/api/tags`, {
       method: "GET",
-      signal: AbortSignal.timeout(5000),
+      headers: getOllamaHeaders(),
+      signal: AbortSignal.timeout(30000),
     });
 
     if (!response.ok) {
@@ -123,15 +143,12 @@ export async function chatWithOllama(
     ...messages,
   ];
 
-  console.log(`[Ollama] Sending chat to ${baseUrl} with model ${model}`);
-  console.log(`[Ollama] Messages: ${messages.length}, RAG context: ${ragContext?.length || 0} chars`);
+  logger.debug(`[Ollama] Sending chat to ${baseUrl} with model ${model}`, { messages: messages.length });
 
   try {
     const response = await fetch(`${baseUrl}/api/chat`, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
+      headers: getOllamaHeaders(),
       body: JSON.stringify({
         model,
         messages: fullMessages,
@@ -151,7 +168,7 @@ export async function chatWithOllama(
     }
 
     const data: OllamaResponse = await response.json();
-    console.log(`[Ollama] Response received, tokens: ${data.eval_count}`);
+    logger.debug(`[Ollama] Response received`, { tokens: data.eval_count });
     
     return data.message.content;
   } catch (error) {
@@ -182,12 +199,14 @@ export async function streamChatWithOllama(
     ...messages,
   ];
 
+  // Create an AbortController for timeout management
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 120000); // 120s timeout for streaming
+
   try {
     const response = await fetch(`${baseUrl}/api/chat`, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
+      headers: getOllamaHeaders(),
       body: JSON.stringify({
         model,
         messages: fullMessages,
@@ -198,6 +217,7 @@ export async function streamChatWithOllama(
           num_predict: 1024,
         },
       }),
+      signal: controller.signal,
     });
 
     if (!response.ok) {
@@ -239,6 +259,8 @@ export async function streamChatWithOllama(
   } catch (error) {
     console.error("[Ollama] Stream error:", error);
     throw error;
+  } finally {
+    clearTimeout(timeoutId);
   }
 }
 
@@ -278,9 +300,7 @@ export async function quickComplete(prompt: string): Promise<string> {
   try {
     const response = await fetch(`${baseUrl}/api/generate`, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
+      headers: getOllamaHeaders(),
       body: JSON.stringify({
         model,
         prompt,
@@ -315,9 +335,7 @@ export async function pullModel(modelName: string): Promise<boolean> {
   try {
     const response = await fetch(`${baseUrl}/api/pull`, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
+      headers: getOllamaHeaders(),
       body: JSON.stringify({ name: modelName }),
     });
 

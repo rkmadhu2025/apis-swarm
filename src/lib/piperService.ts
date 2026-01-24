@@ -1,5 +1,7 @@
 // Piper TTS Service - Self-Hosted Text-to-Speech
 import { loadConfig } from "./selfHostedConfig";
+import { logger } from "./logger";
+import { withRetry } from "./retry";
 
 export interface TTSOptions {
   voice?: string;
@@ -64,7 +66,7 @@ export async function testPiperConnection(): Promise<TTSStatus> {
   }
 }
 
-// Synthesize speech using Piper
+// Synthesize speech using Piper with retry logic
 export async function synthesizeSpeech(
   text: string,
   options?: TTSOptions
@@ -73,50 +75,67 @@ export async function synthesizeSpeech(
   const ttsUrl = config.speech.ttsUrl;
 
   if (!ttsUrl) {
-    console.error("[Piper] TTS URL not configured");
+    logger.error("[Piper] TTS URL not configured");
     return null;
   }
 
   try {
-    console.log(`[Piper] Synthesizing: "${text.substring(0, 50)}..."`);
+    logger.debug(`[Piper] Synthesizing: "${text.substring(0, 50)}..."`);
 
-    // Piper HTTP API format (varies by implementation)
-    // Common endpoints: /api/tts, /synthesize, /tts
-    const response = await fetch(`${ttsUrl}/api/tts`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
+    // Try with retry logic (2 attempts, exponential backoff)
+    const result = await withRetry(
+      async () => {
+        // Piper HTTP API format (varies by implementation)
+        // Common endpoints: /api/tts, /synthesize, /tts
+        const response = await fetch(`${ttsUrl}/api/tts`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            text,
+            voice: options?.voice,
+            speed: options?.speed ?? 1.0,
+            pitch: options?.pitch ?? 1.0,
+          }),
+          signal: AbortSignal.timeout(30000),
+        });
+
+        if (!response.ok) {
+          // Try alternative endpoint format
+          logger.debug("[Piper] Primary endpoint failed, trying alternative");
+          const altResponse = await fetch(`${ttsUrl}/synthesize`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({ text }),
+            signal: AbortSignal.timeout(30000),
+          });
+
+          if (!altResponse.ok) {
+            throw new Error(`TTS synthesis failed: HTTP ${altResponse.status}`);
+          }
+
+          return await altResponse.arrayBuffer();
+        }
+
+        return await response.arrayBuffer();
       },
-      body: JSON.stringify({
-        text,
-        voice: options?.voice,
-        speed: options?.speed ?? 1.0,
-        pitch: options?.pitch ?? 1.0,
-      }),
-      signal: AbortSignal.timeout(30000),
-    });
-
-    if (!response.ok) {
-      // Try alternative endpoint format
-      const altResponse = await fetch(`${ttsUrl}/synthesize`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
+      {
+        maxAttempts: 2,
+        delayMs: 1000,
+        backoff: "exponential",
+        onRetry: (attempt, error) => {
+          logger.warn(`[Piper] Retry attempt ${attempt}/2`, { error: error.message });
         },
-        body: JSON.stringify({ text }),
-        signal: AbortSignal.timeout(30000),
-      });
-
-      if (!altResponse.ok) {
-        throw new Error(`TTS synthesis failed: ${response.status}`);
       }
+    );
 
-      return await altResponse.arrayBuffer();
-    }
-
-    return await response.arrayBuffer();
+    logger.debug("[Piper] Synthesis successful");
+    return result;
   } catch (error) {
-    console.error("[Piper] Synthesis error:", error);
+    logger.error("[Piper] Synthesis error after retries", { error });
     return null;
   }
 }
@@ -219,7 +238,7 @@ class AudioPlayer {
   setVolume(volume: number): void {
     // Volume control would require a GainNode
     // For now, just log the request
-    console.log(`[AudioPlayer] Volume set to ${volume}`);
+    logger.debug(`[AudioPlayer] Volume set to ${volume}`);
   }
 }
 

@@ -1,0 +1,131 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: devops-voice-agent
+---
+# 1. Create a Self-Signed Issuer
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: voice-agent-selfsigned-issuer
+  namespace: devops-voice-agent
+spec:
+  selfSigned: {}
+---
+# 2. Create a Certificate using the Issuer
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: voice-agent-selfsigned-cert
+  namespace: devops-voice-agent
+spec:
+  secretName: voice-agent-tls
+  duration: 2160h # 90 days
+  renewBefore: 360h # 15 days
+  commonName: nexusops.voiceagent.rmadhu.in
+  dnsNames:
+  - nexusops.voiceagent.rmadhu.in
+  - nexusops.voiceagent.finspot.in
+  issuerRef:
+    name: voice-agent-selfsigned-issuer
+    kind: Issuer
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: devops-voice-agent
+  namespace: devops-voice-agent
+  labels:
+    app: devops-voice-agent
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: devops-voice-agent
+  template:
+    metadata:
+      labels:
+        app: devops-voice-agent
+    spec:
+      imagePullSecrets:
+        - name: gitlab-registry
+      containers:
+      - name: voice-agent
+        image: registry.gitlab.com/rajkumar.finspot/devops-livekit-client-voice-agent:latest
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 80
+          name: http
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "200m"
+          limits:
+            memory: "1Gi"
+            cpu: "1000m"
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 80
+          initialDelaySeconds: 30
+          periodSeconds: 30
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 80
+          initialDelaySeconds: 10
+          periodSeconds: 10
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: devops-voice-agent
+  namespace: devops-voice-agent
+spec:
+  type: ClusterIP
+  selector:
+    app: devops-voice-agent
+  ports:
+  - port: 80
+    targetPort: 80
+    protocol: TCP
+    name: http
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: devops-voice-agent
+  namespace: devops-voice-agent
+  annotations:
+    # Use the local issuer we defined above instead of the cluster-wide prod one
+    cert-manager.io/issuer: "voice-agent-selfsigned-issuer"
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/proxy-body-size: "50m"
+spec:
+  ingressClassName: nginx
+  tls:
+  - hosts:
+    - nexusops.voiceagent.rmadhu.in
+    - nexusops.voiceagent.finspot.in
+    secretName: voice-agent-tls # Matches the Certificate spec above
+  rules:
+  - host: nexusops.voiceagent.rmadhu.in
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: devops-voice-agent
+            port:
+              number: 80
+  - host: nexusops.voiceagent.finspot.in
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: devops-voice-agent
+            port:
+              number: 80

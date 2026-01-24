@@ -1,15 +1,17 @@
 import { useState, useCallback, useRef, useEffect } from "react";
 import { VoiceButton } from "./VoiceButton";
 import { ChatMessage } from "./ChatMessage";
-import { Send, Sparkles, Database, Search, Mic, AlertCircle, Cpu } from "lucide-react";
+import { Send, Sparkles, Database, Search, Mic, AlertCircle, Cpu, Volume2, VolumeX } from "lucide-react";
 import { searchKnowledgeBase, getRAGContext, type KnowledgeChunk } from "@/lib/knowledgeBase";
 import { parseVoiceCommand, type WorkflowExecution } from "@/lib/n8nWorkflows";
-import { executeN8nWorkflow, saveExecution } from "@/lib/n8nService";
+import { executeN8nWorkflow } from "@/lib/n8nService";
 import { AudioRecorder, transcribeAudio, getMockTranscription, testWhisperConnection } from "@/lib/whisperService";
 import { chatWithOllama, testOllamaConnection, type OllamaMessage, type OllamaConnectionStatus } from "@/lib/ollamaService";
 import { parseStackStormCommand, executeAction, STACKSTORM_ACTIONS } from "@/lib/stackstormService";
 import { loadConfig } from "@/lib/selfHostedConfig";
+import { speakWithTTS, stopTTS, testTTSConnection, type TTSProviderStatus } from "@/lib/ttsProviderService";
 import { toast } from "sonner";
+import { logger } from "@/lib/logger";
 
 interface Message {
   id: string;
@@ -110,7 +112,7 @@ async function generateResponse(
         ];
         return await chatWithOllama(messages, ragContext);
       } catch (error) {
-        console.warn("[Ollama] Failed to summarize, using raw result");
+        logger.warn("[Ollama] Failed to summarize, using raw result");
       }
     }
     return `I've executed the workflow. Here are the results:\n\n\`\`\`\n${workflowResult}\n\`\`\`\n\nIs there anything else you'd like me to do?`;
@@ -119,14 +121,14 @@ async function generateResponse(
   // Try Ollama if connected
   if (ollamaConnected) {
     try {
-      console.log(`[Ollama] Generating response with ${config.llm.model}`);
+      logger.debug(`[Ollama] Generating response with ${config.llm.model}`);
       const messages: OllamaMessage[] = [
         { role: "user", content: userMessage }
       ];
       const response = await chatWithOllama(messages, ragContext);
       return response;
     } catch (error) {
-      console.error("[Ollama] Chat failed:", error);
+      logger.error("[Ollama] Chat failed", { error });
       toast.error("Ollama unavailable, using fallback");
     }
   }
@@ -151,7 +153,9 @@ export function VoiceChat() {
   const [lastRAGResults, setLastRAGResults] = useState<KnowledgeChunk[]>([]);
   const [whisperConnected, setWhisperConnected] = useState<boolean | null>(null);
   const [ollamaConnected, setOllamaConnected] = useState<boolean | null>(null);
-  
+  const [ttsConnected, setTtsConnected] = useState<boolean | null>(null);
+  const [autoSpeak, setAutoSpeak] = useState(true); // Auto-speak responses by default for voice chat
+
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const audioRecorderRef = useRef<AudioRecorder | null>(null);
 
@@ -164,21 +168,51 @@ export function VoiceChat() {
     // Check Whisper
     const whisperResult = await testWhisperConnection();
     setWhisperConnected(whisperResult.connected);
-    
+
     // Check Ollama
     const ollamaResult = await testOllamaConnection();
     setOllamaConnected(ollamaResult.connected);
-    
+
     if (ollamaResult.connected) {
-      console.log("[Ollama] Connected, models:", ollamaResult.models?.length);
+      logger.debug("[Ollama] Connected", { models: ollamaResult.models?.length });
       toast.success("Ollama LLM connected");
     } else {
-      console.log("[Ollama] Not connected:", ollamaResult.error);
+      logger.debug("[Ollama] Not connected", { error: ollamaResult.error });
+    }
+
+    // Check TTS
+    const ttsResult = await testTTSConnection();
+    setTtsConnected(ttsResult.connected);
+    if (ttsResult.connected) {
+      logger.debug("[TTS] Connected", { provider: ttsResult.provider, quality: ttsResult.quality });
     }
   };
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  };
+
+  // Speak response using TTS
+  const speakResponse = async (text: string) => {
+    if (!autoSpeak || !ttsConnected) return;
+
+    // Strip markdown for cleaner speech
+    const cleanText = text
+      .replace(/#{1,3}\s/g, "") // Remove headers
+      .replace(/\*\*/g, "") // Remove bold
+      .replace(/`{1,3}[^`]*`{1,3}/g, "") // Remove code blocks
+      .replace(/- /g, "") // Remove list markers
+      .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1") // Extract link text
+      .replace(/https?:\/\/[^\s]+/g, "") // Remove URLs
+      .trim();
+
+    if (!cleanText) return;
+
+    try {
+      await speakWithTTS(cleanText);
+    } catch (error) {
+      logger.error("[TTS] Failed to speak response", { error });
+    }
   };
 
   const processMessage = useCallback(async (text: string) => {
@@ -203,24 +237,37 @@ export function VoiceChat() {
     
     if (workflowMatch) {
       try {
-        toast.info(`Executing: ${workflowMatch.workflow.name}`);
+        toast.info(`Executing: ${workflowMatch.workflow.name}`, {
+          description: `Parameters: ${JSON.stringify(workflowMatch.params)}`,
+        });
         const result = await executeN8nWorkflow(
           workflowMatch.workflow,
           workflowMatch.params
         );
         workflowExecution = result.execution;
         workflowResult = result.execution.output;
-        
-        saveExecution(result.execution);
-        
+
+        // saveExecution is now called inside executeN8nWorkflow
+
         if (result.execution.status === "success") {
-          toast.success(`${workflowMatch.workflow.name} completed`);
+          toast.success(`${workflowMatch.workflow.name} completed`, {
+            description: `Duration: ${
+              result.execution.completedAt
+                ? Math.round((result.execution.completedAt.getTime() - result.execution.startedAt.getTime()) / 1000)
+                : 0
+            }s`,
+          });
         } else {
-          toast.error(result.execution.error || "Workflow failed");
+          toast.error(result.execution.error || "Workflow failed", {
+            description: "Check n8n workflows configuration",
+          });
         }
       } catch (error) {
-        console.error("[n8n] Workflow execution error:", error);
-        toast.error("Failed to execute workflow");
+        const errorMsg = error instanceof Error ? error.message : "Unknown error";
+        logger.error("[n8n] Workflow execution error", { error: errorMsg });
+        toast.error("Failed to execute workflow", {
+          description: errorMsg,
+        });
       }
     }
     
@@ -239,7 +286,7 @@ export function VoiceChat() {
           workflowResult = JSON.stringify(execution.result, null, 2);
           toast.success(`StackStorm action completed`);
         } catch (error) {
-          console.error("[StackStorm] Action error:", error);
+          logger.error("[StackStorm] Action error", { error });
         }
       }
     }
@@ -254,28 +301,36 @@ export function VoiceChat() {
       ragContext: ragChunks,
       workflowExecution,
     };
-    
+
     setMessages((prev) => [...prev, assistantMessage]);
     setIsSpeaking(false);
     setTimeout(scrollToBottom, 100);
-  }, [ollamaConnected]);
+
+    // Speak the response if auto-speak is enabled
+    if (autoSpeak && ttsConnected) {
+      speakResponse(response);
+    }
+  }, [ollamaConnected, autoSpeak, ttsConnected]);
 
   const handleVoiceToggle = useCallback(async () => {
     if (isListening) {
       // Stop recording and transcribe
       setIsListening(false);
       setIsTranscribing(true);
-      
+
+      const recorder = audioRecorderRef.current;
+      audioRecorderRef.current = null; // Clear ref immediately to prevent double-stop
+
       try {
-        if (audioRecorderRef.current) {
-          const audioBlob = await audioRecorderRef.current.stop();
-          
+        if (recorder) {
+          const audioBlob = await recorder.stop();
+
           if (audioBlob.size < 1000) {
             toast.warning("Recording too short. Please try again.");
             setIsTranscribing(false);
             return;
           }
-          
+
           // Try real Whisper transcription, fallback to mock
           let transcription;
           if (whisperConnected) {
@@ -283,7 +338,7 @@ export function VoiceChat() {
               transcription = await transcribeAudio(audioBlob);
               toast.success("Speech recognized");
             } catch (error) {
-              console.error("[Whisper] Transcription failed:", error);
+              logger.error("[Whisper] Transcription failed", { error });
               toast.error("Whisper unavailable, using demo");
               transcription = getMockTranscription();
             }
@@ -291,28 +346,29 @@ export function VoiceChat() {
             transcription = getMockTranscription();
             toast.info(`Demo: "${transcription.text}"`);
           }
-          
+
           if (transcription.text) {
             await processMessage(transcription.text);
           }
         }
       } catch (error) {
-        console.error("[Voice] Recording error:", error);
+        logger.error("[Voice] Recording error", { error });
         toast.error("Recording failed");
       } finally {
         setIsTranscribing(false);
-        audioRecorderRef.current = null;
       }
     } else {
       // Start recording
       try {
-        audioRecorderRef.current = new AudioRecorder();
-        await audioRecorderRef.current.start();
+        const recorder = new AudioRecorder();
+        await recorder.start();
+        audioRecorderRef.current = recorder;
         setIsListening(true);
         toast.info("Listening... Click again to stop");
       } catch (error) {
-        console.error("[Voice] Microphone error:", error);
+        logger.error("[Voice] Microphone error", { error });
         toast.error("Microphone access denied");
+        audioRecorderRef.current = null;
       }
     }
   }, [isListening, whisperConnected, processMessage]);
@@ -346,8 +402,25 @@ export function VoiceChat() {
               {whisperConnected ? "STT" : "Demo"}
             </span>
           )}
+          {ttsConnected !== null && (
+            <span className={`flex items-center gap-1 text-xs px-2 py-0.5 rounded ${
+              ttsConnected ? "bg-green-500/20 text-green-400" : "bg-muted text-muted-foreground"
+            }`}>
+              <Volume2 className="w-3 h-3" />
+              {ttsConnected ? "TTS" : "No TTS"}
+            </span>
+          )}
         </div>
         <div className="flex items-center gap-3">
+          <button
+            onClick={() => setAutoSpeak(!autoSpeak)}
+            className={`p-1.5 rounded transition-colors ${
+              autoSpeak ? "bg-green-500/20 text-green-400" : "text-muted-foreground hover:text-foreground"
+            }`}
+            title={autoSpeak ? "Auto-speak enabled (click to disable)" : "Auto-speak disabled (click to enable)"}
+          >
+            {autoSpeak ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+          </button>
           <button
             onClick={() => setShowRAGPanel(!showRAGPanel)}
             className={`p-1.5 rounded transition-colors ${
@@ -441,8 +514,9 @@ export function VoiceChat() {
             onClick={handleSendMessage}
             disabled={isSpeaking || isTranscribing}
             className="p-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-50"
+            aria-label="Send text message"
           >
-            <Send className="w-5 h-5" />
+            <Send className="w-5 h-5" aria-hidden="true" />
           </button>
         </div>
       </div>

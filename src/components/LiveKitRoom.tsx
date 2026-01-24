@@ -24,12 +24,13 @@ import {
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { ConnectionState } from "livekit-client";
-import { 
-  getLiveKitManager, 
+import {
+  getLiveKitManager,
   type RoomParticipant,
   createIncidentRoom,
   getActiveRoomForIncident,
-  testLiveKitConnection
+  testLiveKitConnection,
+  validateLiveKitConfig
 } from "@/lib/livekitService";
 import { 
   getAIRoomService, 
@@ -76,7 +77,23 @@ export function LiveKitRoom({
 
   // Test LiveKit and Piper connection on mount and measure latency
   useEffect(() => {
-    const measureLatency = async () => {
+    const testConnections = async () => {
+      // First validate configuration
+      const configValidation = validateLiveKitConfig();
+      if (!configValidation.valid) {
+        setLiveKitStatus({
+          connected: false,
+          error: configValidation.errors.join(", ")
+        });
+        return;
+      }
+
+      // Show warnings if any
+      if (configValidation.warnings.length > 0) {
+        console.warn("LiveKit config warnings:", configValidation.warnings);
+      }
+
+      // Then test actual connection
       const start = Date.now();
       const status = await testLiveKitConnection();
       const latency = Date.now() - start;
@@ -85,8 +102,9 @@ export function LiveKitRoom({
         setConnectionLatency(latency);
       }
     };
-    measureLatency();
-    
+
+    testConnections();
+
     // Test TTS provider
     testTTSConnection().then(setTtsStatus);
   }, []);
@@ -138,49 +156,78 @@ export function LiveKitRoom({
 
   const handleJoinRoom = useCallback(async () => {
     setIsConnecting(true);
-    
-    const manager = getLiveKitManager();
-    const participantName = `User-${Date.now().toString(36)}`;
-    
-    // Set up AI room service with TTS
-    const aiService = getAIRoomService({
-      onTranscription: (segment) => {
-        setTranscriptions(prev => [...prev.slice(-10), segment]);
-      },
-      onAIResponse: (response) => {
-        setAiResponses(prev => [...prev.slice(-5), response]);
-        toast.info("AI Assistant responded", {
-          description: response.text.substring(0, 100) + "...",
+
+    try {
+      // Validate configuration first
+      const configValidation = validateLiveKitConfig();
+      if (!configValidation.valid) {
+        toast.error("LiveKit configuration invalid", {
+          description: configValidation.errors[0],
         });
-      },
-      onAISpeaking: (speaking) => {
-        setAiSpeaking(speaking);
-      },
-      ttsEnabled: ttsEnabled && ttsStatus?.connected,
-    });
-
-    const connected = await manager.connect(
-      `incident-${incidentId}`,
-      participantName,
-      {
-        onParticipantsChange: setParticipants,
-        onConnectionChange: setConnectionState,
-        onAudioData: (audioData, participantId) => {
-          aiService.addAudioData(participantId, participantId, audioData);
-        },
+        setIsConnecting(false);
+        return;
       }
-    );
 
-    if (connected) {
-      setIsInRoom(true);
-      aiService.startListening();
-      toast.success("Joined incident room");
-    } else {
-      toast.error("Failed to connect to LiveKit room");
+      const manager = getLiveKitManager();
+      const participantName = `User-${Date.now().toString(36)}`;
+
+      // Set up AI room service with TTS
+      const aiService = getAIRoomService({
+        onTranscription: (segment) => {
+          setTranscriptions(prev => [...prev.slice(-10), segment]);
+        },
+        onAIResponse: (response) => {
+          setAiResponses(prev => [...prev.slice(-5), response]);
+          toast.info("AI Assistant responded", {
+            description: response.text.substring(0, 100) + "...",
+          });
+        },
+        onAISpeaking: (speaking) => {
+          setAiSpeaking(speaking);
+        },
+        ttsEnabled: ttsEnabled && ttsStatus?.connected,
+      });
+
+      console.log(`Attempting to connect to room: incident-${incidentId}`);
+
+      const connected = await manager.connect(
+        `incident-${incidentId}`,
+        participantName,
+        {
+          onParticipantsChange: setParticipants,
+          onConnectionChange: (state) => {
+            setConnectionState(state);
+            console.log("LiveKit connection state changed:", state);
+          },
+          onAudioData: (audioData, participantId) => {
+            aiService.addAudioData(participantId, participantId, audioData);
+          },
+        }
+      );
+
+      if (connected) {
+        setIsInRoom(true);
+        aiService.startListening();
+        toast.success("Joined incident room", {
+          description: `Connected as ${participantName}`,
+        });
+      } else {
+        const errorMsg = "Failed to connect to LiveKit room. Please check your configuration.";
+        toast.error("Connection failed", {
+          description: errorMsg,
+        });
+        console.error(errorMsg);
+      }
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : "Unknown error";
+      console.error("LiveKit connection error:", error);
+      toast.error("Connection error", {
+        description: errorMessage,
+      });
     }
-    
+
     setIsConnecting(false);
-  }, [incidentId]);
+  }, [incidentId, ttsEnabled, ttsStatus?.connected]);
 
   const handleLeaveRoom = useCallback(async () => {
     const manager = getLiveKitManager();

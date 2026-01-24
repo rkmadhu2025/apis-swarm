@@ -1,0 +1,29 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm run build)",
+      "Bash(npx tsc:*)",
+      "Bash(kubectl config:*)",
+      "Bash(docker build:*)",
+      "Bash(docker push:*)",
+      "Bash(kubectl create:*)",
+      "Bash(kubectl apply:*)",
+      "Bash(kubectl rollout status:*)",
+      "Bash(kubectl logs:*)",
+      "Bash(kubectl rollout restart:*)",
+      "Bash(nslookup:*)",
+      "Bash(MSYS_NO_PATHCONV=1 kubectl exec:*)",
+      "Bash(kubectl describe:*)",
+      "Bash(kubectl top:*)",
+      "Bash(curl:*)",
+      "Bash(kubectl scale:*)",
+      "Bash(kubectl set image:*)",
+      "Bash(ls:*)",
+      "Bash(chmod:*)",
+      "Bash(cat:*)",
+      "WebFetch(domain:vapi.ai)",
+      "Bash(ollama --version:*)",
+      "Bash(git add:*)"
+    ]
+  }
+}

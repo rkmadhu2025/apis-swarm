@@ -12,7 +12,8 @@ import {
   ArrowRight,
   Mic,
   Loader2,
-  MessageSquare
+  MessageSquare,
+  History
 } from "lucide-react";
 import { motion } from "framer-motion";
 import { Header } from "@/components/Header";
@@ -29,6 +30,9 @@ import { RAGKnowledgePanel } from "@/components/RAGKnowledgePanel";
 import { SelfHostedConfigPanel } from "@/components/SelfHostedConfigPanel";
 import { Hero3DScene } from "@/components/Hero3DScene";
 import { DevOpsChatbot } from "@/components/DevOpsChatbot";
+import { HealthDashboard } from "@/components/HealthDashboard";
+import { ActivityLogPanel } from "@/components/ActivityLogPanel";
+import { VAPICompleteDemo } from "@/components/VAPICompleteDemo";
 import { PageTransition, ScrollReveal, StaggerContainer, StaggerItem } from "@/components/animations";
 import {
   SystemMetricsSkeleton,
@@ -239,15 +243,37 @@ export default function Index() {
             </ScrollReveal>
           </div>
 
-          {/* DevOps AI Chatbot */}
+          {/* Voice AI Assistant (NEW!) */}
           <ScrollReveal animation="slideUp" delay={0.1}>
+            <section className="mb-16">
+              <div className="flex items-center gap-4 mb-6">
+                <div className="p-3 rounded-xl bg-gradient-to-br from-emerald-500/20 to-teal-500/20 border border-emerald-500/20">
+                  <Mic className="w-5 h-5 text-emerald-400" />
+                </div>
+                <div className="flex-1">
+                  <div className="flex items-center gap-3">
+                    <h2 className="text-2xl font-bold text-foreground">Real-Time Voice Assistant</h2>
+                    <div className="inline-flex items-center gap-1.5 px-2 py-1 rounded-full bg-emerald-500/20 border border-emerald-500/30">
+                      <Zap className="w-3 h-3 text-emerald-400" />
+                      <span className="text-xs font-medium text-emerald-400">NEW</span>
+                    </div>
+                  </div>
+                  <p className="text-sm text-muted-foreground">Streaming VAD + STT + LLM + TTS pipeline (750-1600ms latency)</p>
+                </div>
+              </div>
+              <VAPICompleteDemo />
+            </section>
+          </ScrollReveal>
+
+          {/* DevOps AI Chatbot */}
+          <ScrollReveal animation="slideUp" delay={0.2}>
             <section className="mb-16">
               <div className="flex items-center gap-4 mb-6">
                 <div className="p-3 rounded-xl bg-gradient-to-br from-aurora-1/20 to-aurora-2/20 border border-aurora-1/20">
                   <MessageSquare className="w-5 h-5 text-aurora-1" />
                 </div>
                 <div>
-                  <h2 className="text-2xl font-bold text-foreground">DevOps AI Assistant</h2>
+                  <h2 className="text-2xl font-bold text-foreground">DevOps AI Chatbot</h2>
                   <p className="text-sm text-muted-foreground">RAG-powered chatbot with 50+ tools knowledge</p>
                 </div>
               </div>
@@ -262,6 +288,41 @@ export default function Index() {
             </ScrollReveal>
             <ScrollReveal animation="scale" delay={0.2}>
               <SelfHostedConfigPanel />
+            </ScrollReveal>
+          </div>
+
+          {/* Operations Center: Health + Audit Trail */}
+          <div className="grid lg:grid-cols-2 gap-8 mb-16">
+            <ScrollReveal animation="slideUp" delay={0.1}>
+              <div className="flex flex-col h-full">
+                <div className="flex items-center gap-4 mb-6">
+                  <div className="p-3 rounded-xl bg-gradient-to-br from-emerald-500/20 to-teal-500/20 border border-emerald-500/20">
+                    <Activity className="w-5 h-5 text-emerald-400" />
+                  </div>
+                  <div>
+                    <h2 className="text-2xl font-bold text-foreground">Operational Health</h2>
+                    <p className="text-sm text-muted-foreground">Real-time status of critical infrastructure services</p>
+                  </div>
+                </div>
+                <HealthDashboard />
+              </div>
+            </ScrollReveal>
+
+            <ScrollReveal animation="slideUp" delay={0.2}>
+              <div className="flex flex-col h-full">
+                <div className="flex items-center gap-4 mb-6">
+                  <div className="p-3 rounded-xl bg-gradient-to-br from-indigo-500/20 to-blue-500/20 border border-indigo-500/20">
+                    <History className="w-5 h-5 text-indigo-400" />
+                  </div>
+                  <div>
+                    <h2 className="text-2xl font-bold text-foreground">Audit Trail</h2>
+                    <p className="text-sm text-muted-foreground">Compliance tracking and system activity logs</p>
+                  </div>
+                </div>
+                <div className="flex-1">
+                  <ActivityLogPanel />
+                </div>
+              </div>
             </ScrollReveal>
           </div>
 

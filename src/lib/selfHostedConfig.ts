@@ -19,6 +19,10 @@ export interface SelfHostedConfig {
     baseUrl: string;
     model: string;
     apiKey?: string;
+    basicAuth?: {
+      username: string;
+      password: string;
+    };
   };
   
   // STT/TTS Configuration
@@ -68,34 +72,43 @@ export interface SelfHostedConfig {
 // Default configuration for on-prem deployment
 export const DEFAULT_CONFIG: SelfHostedConfig = {
   n8n: {
-    baseUrl: "http://localhost:5678",
+    baseUrl: import.meta.env.VITE_N8N_BASE_URL || "http://localhost:5678",
     webhookPath: "/webhook",
-    authType: "none",
+    authType: import.meta.env.VITE_N8N_API_TOKEN ? "apikey" : "none",
+    apiKey: import.meta.env.VITE_N8N_API_TOKEN,
   },
   llm: {
     provider: "ollama",
-    baseUrl: "http://localhost:11434",
-    model: "llama3.1:8b",
+    // Use proxy path in production to avoid CORS, direct URL in dev
+    baseUrl: import.meta.env.PROD ? "/api/ollama" : (import.meta.env.VITE_OLLAMA_URL || "http://localhost:11434"),
+    model: import.meta.env.VITE_OLLAMA_MODEL || "llama3.1:8b",
+    basicAuth: import.meta.env.VITE_OLLAMA_USERNAME ? {
+      username: import.meta.env.VITE_OLLAMA_USERNAME,
+      password: import.meta.env.VITE_OLLAMA_PASSWORD || "",
+    } : undefined,
   },
   speech: {
     sttProvider: "whisper-local",
-    sttUrl: "http://localhost:9000",
-    ttsProvider: "piper",
-    ttsUrl: "http://localhost:5500",
+    // Use proxy path in production to avoid CORS
+    sttUrl: import.meta.env.PROD ? "/api/whisper" : (import.meta.env.VITE_STT_URL || "http://localhost:9000"),
+    // FIXED: Use ElevenLabs as primary TTS provider (Piper TTS not deployed)
+    ttsProvider: import.meta.env.PROD ? "elevenlabs" : ((import.meta.env.VITE_TTS_PROVIDER as "piper" | "elevenlabs") || "piper"),
+    // In production: undefined (will use ElevenLabs cloud), in dev: use Piper local
+    ttsUrl: import.meta.env.PROD ? undefined : (import.meta.env.VITE_TTS_URL || "http://localhost:5500"),
   },
   livekit: {
-    wsUrl: "wss://livekit.rmadhu.in",
-    apiKey: "APILiveKitea9ad8be",
-    apiSecret: "Y7q3ozbm6nh0vp90a639bLBTH1PfYk8vBPHxX3Su1Vjm",
+    wsUrl: import.meta.env.VITE_LIVEKIT_WS_URL || "wss://livekit.example.com",
+    apiKey: import.meta.env.VITE_LIVEKIT_API_KEY || "",
+    apiSecret: import.meta.env.VITE_LIVEKIT_API_SECRET || "",
   },
   monitoring: {
-    prometheusUrl: "http://prometheus:9090",
+    prometheusUrl: import.meta.env.VITE_PROMETHEUS_URL || "http://prometheus:9090",
     alertmanagerUrl: "http://alertmanager:9093",
-    grafanaUrl: "http://grafana:3000",
+    grafanaUrl: import.meta.env.VITE_GRAFANA_URL || "http://grafana:3000",
   },
   stackstorm: {
-    apiUrl: "http://localhost:9101",
-    enabled: false,
+    apiUrl: import.meta.env.VITE_STACKSTORM_URL || "http://localhost:9101",
+    enabled: !!import.meta.env.VITE_STACKSTORM_URL,
   },
   database: {
     type: "sqlite",
@@ -128,25 +141,123 @@ export function saveConfig(config: SelfHostedConfig): void {
   localStorage.setItem(CONFIG_KEY, JSON.stringify(config));
 }
 
-// Validate configuration
-export function validateConfig(config: SelfHostedConfig): { valid: boolean; errors: string[] } {
+// Validate configuration with detailed checks
+export function validateConfig(config: SelfHostedConfig): {
+  valid: boolean;
+  errors: string[];
+  warnings: string[];
+} {
   const errors: string[] = [];
-  
+  const warnings: string[] = [];
+
+  // Validate n8n configuration
   if (!config.n8n.baseUrl) {
     errors.push("n8n base URL is required");
+  } else {
+    try {
+      const url = new URL(config.n8n.baseUrl);
+      if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+        errors.push("n8n URL must use http:// or https:// protocol");
+      }
+    } catch {
+      errors.push("n8n URL is not a valid URL");
+    }
   }
-  
+
+  // Validate LLM configuration
   if (!config.llm.baseUrl) {
     errors.push("LLM base URL is required");
+  } else {
+    try {
+      new URL(config.llm.baseUrl);
+    } catch {
+      errors.push("LLM URL is not a valid URL");
+    }
   }
-  
+
+  if (!config.llm.model) {
+    warnings.push("No LLM model specified, using default");
+  }
+
+  // Validate LiveKit configuration
   if (!config.livekit.wsUrl) {
     errors.push("LiveKit WebSocket URL is required");
+  } else {
+    try {
+      const url = new URL(config.livekit.wsUrl);
+      if (url.protocol !== 'wss:' && url.protocol !== 'ws:') {
+        errors.push("LiveKit URL must use wss:// or ws:// protocol");
+      }
+      if (url.protocol === 'ws:' && !url.hostname.includes('localhost') && !url.hostname.includes('127.0.0.1')) {
+        warnings.push("Using insecure ws:// protocol for non-localhost LiveKit server");
+      }
+    } catch {
+      errors.push("LiveKit URL is not a valid URL");
+    }
   }
-  
+
+  if (!config.livekit.apiKey) {
+    errors.push("LiveKit API key is required");
+  }
+
+  if (!config.livekit.apiSecret) {
+    errors.push("LiveKit API secret is required for token generation");
+  }
+
+  // Validate speech configuration
+  if (config.speech.sttProvider === 'whisper-local' && !config.speech.sttUrl) {
+    warnings.push("Whisper STT URL not configured, speech-to-text may not work");
+  }
+
+  // Validate monitoring URLs if specified
+  if (config.monitoring.prometheusUrl) {
+    try {
+      new URL(config.monitoring.prometheusUrl);
+    } catch {
+      warnings.push("Prometheus URL is not a valid URL");
+    }
+  }
+
   return {
     valid: errors.length === 0,
     errors,
+    warnings,
+  };
+}
+
+// Get configuration status summary
+export function getConfigurationStatus(): {
+  n8n: { configured: boolean; url?: string };
+  llm: { configured: boolean; provider?: string; model?: string };
+  livekit: { configured: boolean; url?: string };
+  speech: { stt: boolean; tts: boolean };
+  monitoring: { prometheus: boolean; alertmanager: boolean; grafana: boolean };
+} {
+  const config = loadConfig();
+
+  return {
+    n8n: {
+      configured: !!config.n8n.baseUrl,
+      url: config.n8n.baseUrl,
+    },
+    llm: {
+      configured: !!config.llm.baseUrl,
+      provider: config.llm.provider,
+      model: config.llm.model,
+    },
+    livekit: {
+      configured: !!(config.livekit.wsUrl && config.livekit.apiKey && config.livekit.apiSecret),
+      url: config.livekit.wsUrl,
+    },
+    speech: {
+      stt: !!config.speech.sttUrl,
+      tts: !!config.speech.ttsUrl || config.speech.ttsProvider === 'elevenlabs',
+    },
+    monitoring: {
+      prometheus: !!config.monitoring.prometheusUrl,
+      alertmanager: !!config.monitoring.alertmanagerUrl,
+      grafana: !!config.monitoring.grafanaUrl,
+    },
   };
 }
 

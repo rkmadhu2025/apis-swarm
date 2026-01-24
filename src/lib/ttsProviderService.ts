@@ -1,14 +1,16 @@
 // Unified TTS Provider Service - Switches between Piper and ElevenLabs
 import { loadConfig } from "./selfHostedConfig";
 import { synthesizeSpeech, testPiperConnection, getAudioPlayer, stopSpeaking as stopPiper } from "./piperService";
-import { 
-  synthesizeElevenLabsSpeech, 
-  testElevenLabsConnection, 
-  getElevenLabsPlayer, 
+import {
+  synthesizeElevenLabsSpeech,
+  testElevenLabsConnection,
+  getElevenLabsPlayer,
   stopElevenLabsSpeech,
   type ElevenLabsOptions,
   type ElevenLabsVoice
-} from "./elevenlabsService";
+} from "./elevenlabsDirectService"; // FIXED: Use direct API (no Supabase, no CORS)
+import { withRetry } from "./retry";
+import { logger } from "./logger";
 
 export type TTSProvider = "piper" | "elevenlabs";
 
@@ -41,57 +43,115 @@ export function getCurrentProvider(): TTSProvider {
   return config.speech.ttsProvider as TTSProvider || "piper";
 }
 
-// Test connection for specified or current provider
+// Test connection for specified or current provider with retry
 export async function testTTSConnection(provider?: TTSProvider): Promise<TTSProviderStatus> {
   const activeProvider = provider || getCurrentProvider();
-  
-  if (activeProvider === "elevenlabs") {
-    const status = await testElevenLabsConnection();
+
+  try {
+    if (activeProvider === "elevenlabs") {
+      const status = await withRetry(
+        () => testElevenLabsConnection(),
+        { maxAttempts: 2, delayMs: 500, backoff: "linear" }
+      );
+      return {
+        provider: "elevenlabs",
+        connected: status.connected,
+        error: status.error,
+        latency: status.latency,
+        voices: status.voices,
+        quality: "high"
+      };
+    }
+
+    // Piper with retry
+    const status = await withRetry(
+      () => testPiperConnection(),
+      { maxAttempts: 2, delayMs: 500, backoff: "linear" }
+    );
     return {
-      provider: "elevenlabs",
+      provider: "piper",
       connected: status.connected,
       error: status.error,
       latency: status.latency,
-      voices: status.voices,
-      quality: "high"
+      quality: "standard"
+    };
+  } catch (error) {
+    logger.error(`[TTS] Connection test failed for ${activeProvider}`, { error });
+    return {
+      provider: activeProvider,
+      connected: false,
+      error: error instanceof Error ? error.message : "Connection test failed",
+      quality: activeProvider === "elevenlabs" ? "high" : "standard"
     };
   }
-  
-  // Piper
-  const status = await testPiperConnection();
-  return {
-    provider: "piper",
-    connected: status.connected,
-    error: status.error,
-    latency: status.latency,
-    quality: "standard"
-  };
 }
 
-// Synthesize speech with automatic provider selection
+// Synthesize speech with automatic provider selection and fallback
 export async function synthesizeTTS(
   text: string,
   options: UnifiedTTSOptions = {}
 ): Promise<ArrayBuffer | null> {
   const provider = options.provider || getCurrentProvider();
-  
-  if (provider === "elevenlabs") {
-    const elevenLabsOptions: ElevenLabsOptions = {
-      voice_id: options.voiceId,
-      model_id: options.modelId,
-      stability: options.stability,
-      similarity_boost: options.similarityBoost,
-      style: options.style
-    };
-    return synthesizeElevenLabsSpeech(text, elevenLabsOptions);
+
+  try {
+    if (provider === "elevenlabs") {
+      logger.debug("[TTS] Attempting ElevenLabs synthesis");
+      const elevenLabsOptions: ElevenLabsOptions = {
+        voice_id: options.voiceId,
+        model_id: options.modelId,
+        stability: options.stability,
+        similarity_boost: options.similarityBoost,
+        style: options.style
+      };
+
+      const result = await withRetry(
+        () => synthesizeElevenLabsSpeech(text, elevenLabsOptions),
+        { maxAttempts: 2, delayMs: 1000, backoff: "exponential" }
+      );
+
+      if (result) {
+        logger.debug("[TTS] ElevenLabs synthesis successful");
+        return result;
+      }
+
+      // Fall back to Piper if ElevenLabs returns null
+      logger.warn("[TTS] ElevenLabs returned null, falling back to Piper");
+      return synthesizeSpeech(text, {
+        voice: options.voice,
+        speed: options.speed,
+        pitch: options.pitch
+      });
+    }
+
+    // Piper with retry
+    logger.debug("[TTS] Attempting Piper synthesis");
+    return await withRetry(
+      () => synthesizeSpeech(text, {
+        voice: options.voice,
+        speed: options.speed,
+        pitch: options.pitch
+      }),
+      { maxAttempts: 2, delayMs: 1000, backoff: "exponential" }
+    );
+  } catch (error) {
+    logger.error(`[TTS] Synthesis failed for ${provider}`, { error });
+
+    // Try fallback provider if primary fails
+    if (provider === "elevenlabs") {
+      try {
+        logger.info("[TTS] Falling back to Piper after ElevenLabs failure");
+        return await synthesizeSpeech(text, {
+          voice: options.voice,
+          speed: options.speed,
+          pitch: options.pitch
+        });
+      } catch (fallbackError) {
+        logger.error("[TTS] Fallback to Piper also failed", { fallbackError });
+      }
+    }
+
+    return null;
   }
-  
-  // Piper
-  return synthesizeSpeech(text, {
-    voice: options.voice,
-    speed: options.speed,
-    pitch: options.pitch
-  });
 }
 
 // Play audio with the appropriate player
@@ -120,14 +180,31 @@ export async function speakWithTTS(
   options: UnifiedTTSOptions = {},
   onVisualization?: (data: Uint8Array) => void
 ): Promise<boolean> {
-  const audioBuffer = await synthesizeTTS(text, options);
-  
-  if (audioBuffer) {
-    await playTTSAudio(audioBuffer, options.provider, onVisualization);
-    return true;
+  if (!text || text.trim().length === 0) {
+    logger.warn("[TTS] Empty text provided, skipping synthesis");
+    return false;
   }
-  
-  return false;
+
+  // Limit text length to prevent extremely long synthesis
+  const maxLength = 5000;
+  const truncatedText = text.length > maxLength ? text.slice(0, maxLength) + "..." : text;
+
+  try {
+    logger.debug(`[TTS] Speaking text (${truncatedText.length} chars)`);
+    const audioBuffer = await synthesizeTTS(truncatedText, options);
+
+    if (audioBuffer) {
+      await playTTSAudio(audioBuffer, options.provider, onVisualization);
+      logger.debug("[TTS] Playback started successfully");
+      return true;
+    }
+
+    logger.warn("[TTS] No audio buffer returned from synthesis");
+    return false;
+  } catch (error) {
+    logger.error("[TTS] Failed to speak text", { error });
+    return false;
+  }
 }
 
 // Stop current TTS playback
