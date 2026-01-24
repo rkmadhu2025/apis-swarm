@@ -368,35 +368,43 @@ export class StreamingSTTClient {
   /**
    * Send chunk via HTTP (Whisper)
    * Uses smaller chunks sent to /asr endpoint
+   * API expects: audio_file (form), language/output as query params
    */
   private async sendChunkHTTP(chunk: AudioChunk): Promise<void> {
     try {
       const formData = new FormData();
-      formData.append('file', chunk.data, 'chunk.webm');
-      formData.append('model', this.config.model);
-      formData.append('language', this.config.language);
-      formData.append('response_format', 'json');
+      // Whisper API expects 'audio_file' field name
+      formData.append('audio_file', chunk.data, 'audio.webm');
 
-      const response = await fetch(`${this.config.endpoint}/asr`, {
+      // Build URL with query parameters (not form data)
+      const params = new URLSearchParams({
+        language: this.config.language,
+        output: 'json',
+        task: 'transcribe',
+        encode: 'true',
+      });
+
+      const response = await fetch(`${this.config.endpoint}/asr?${params}`, {
         method: 'POST',
         body: formData,
-        signal: AbortSignal.timeout(5000),
+        signal: AbortSignal.timeout(10000),
       });
 
       if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
+        const errorText = await response.text().catch(() => '');
+        throw new Error(`HTTP ${response.status}: ${errorText}`);
       }
 
       const data = await response.json();
       const transcript = data.text || '';
 
-      if (transcript) {
+      if (transcript && transcript.trim()) {
         this.accumulatedText += transcript + " ";
 
         this.callbacks.onTranscription?.({
           text: this.accumulatedText.trim(),
           isFinal: chunk.isFinal || false,
-          language: data.language,
+          language: data.language || this.config.language,
           timestamp: Date.now(),
         });
       }

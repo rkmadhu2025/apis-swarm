@@ -139,31 +139,31 @@ export async function transcribeAudio(
     : mimeType.includes("m4a") ? "m4a"
     : "webm";
 
+  // Build query parameters for whisper-asr-webservice
+  const queryParams = new URLSearchParams({
+    language: language,
+    output: 'json',
+    task: 'transcribe',
+    encode: 'true',
+  });
+
+  // FormData with correct field name for whisper-asr-webservice
   const formData = new FormData();
-  formData.append("file", audioBlob, `audio.${extension}`);
-  formData.append("model", model);
+  formData.append("audio_file", audioBlob, `audio.${extension}`);
 
+  // Also create OpenAI-compatible formData
+  const openaiFormData = new FormData();
+  openaiFormData.append("file", audioBlob, `audio.${extension}`);
+  openaiFormData.append("model", model);
   if (language) {
-    formData.append("language", language);
+    openaiFormData.append("language", language);
   }
-
-  // Add response format for compatibility
-  formData.append("response_format", "json");
-
-  // Different API endpoints for various Whisper server implementations
-  const endpoints = [
-    `${whisperUrl}/asr`,           // faster-whisper-server
-    `${whisperUrl}/v1/audio/transcriptions`, // OpenAI compatible
-    `${whisperUrl}/transcribe`,    // whisper.cpp server
-    `${whisperUrl}/inference`,     // generic
-  ];
+  openaiFormData.append("response_format", "json");
 
   let lastError: Error | null = null;
 
-  // Try primary endpoint first
-  const primaryEndpoint = appConfig.speech.sttProvider === "whisper-api" 
-    ? `${whisperUrl}/v1/audio/transcriptions`
-    : `${whisperUrl}/asr`;
+  // Try whisper-asr-webservice endpoint first (with query params)
+  const primaryEndpoint = `${whisperUrl}/asr?${queryParams}`;
 
   try {
     const result = await tryTranscribe(primaryEndpoint, formData, config?.apiKey);
@@ -173,17 +173,14 @@ export async function transcribeAudio(
     lastError = error instanceof Error ? error : new Error(String(error));
   }
 
-  // Try fallback endpoints
-  for (const endpoint of endpoints) {
-    if (endpoint === primaryEndpoint) continue;
-    
-    try {
-      const result = await tryTranscribe(endpoint, formData, config?.apiKey);
-      logger.debug(`[Whisper] Success with fallback endpoint: ${endpoint}`);
-      return result;
-    } catch (error) {
-      lastError = error instanceof Error ? error : new Error(String(error));
-    }
+  // Try OpenAI compatible endpoint as fallback
+  const openaiEndpoint = `${whisperUrl}/v1/audio/transcriptions`;
+  try {
+    const result = await tryTranscribe(openaiEndpoint, openaiFormData, config?.apiKey);
+    logger.debug(`[Whisper] Success with OpenAI endpoint: ${openaiEndpoint}`);
+    return result;
+  } catch (error) {
+    lastError = error instanceof Error ? error : new Error(String(error));
   }
 
   throw lastError || new Error("All Whisper endpoints failed");
