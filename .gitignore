@@ -46,3 +46,29 @@ copilot-messages.log
 # System files
 .DS_Store
 .project/attachments/files/**
+
+# Environment and secrets (never commit API keys)
+.env
+.env.local
+.env.*.local
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+ENV/
+
+# Logs and coverage
+logs/
+*.log
+.early.coverage/
+.coverage
+htmlcov/
+
+# IDE
+.vscode/
+.kiro/

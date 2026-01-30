@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SwarmGuard AI | Autonomous Intelligence Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&family=JetBrains+Mono&display=swap"
+        rel="stylesheet">
+    <style>
+        :root {
+            --primary: #60a5fa;
+            --secondary: #a78bfa;
+            --accent: #f87171;
+            --bg: #020617;
+            --card: #0f172a;
+        }
+
+        body {
+            background-color: var(--bg);
+            color: #f1f5f9;
+            font-family: 'Outfit', sans-serif;
+            background-image: 
+                radial-gradient(circle at 20% 30%, rgba(96, 165, 250, 0.1) 0%, transparent 50%),
+                radial-gradient(circle at 80% 70%, rgba(167, 139, 250, 0.1) 0%, transparent 50%),
+                radial-gradient(circle at 50% 50%, rgba(30, 41, 59, 0.3) 0%, rgba(2, 6, 23, 1) 100%);
+            min-height: 100vh;
+            position: relative;
+        }
+
+        body::before {
+            content: '';
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: 
+                repeating-linear-gradient(
+                    0deg,
+                    transparent,
+                    transparent 2px,
+                    rgba(96, 165, 250, 0.03) 2px,
+                    rgba(96, 165, 250, 0.03) 4px
+                );
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .glass {
+            background: rgba(15, 23, 42, 0.7);
+            backdrop-filter: blur(16px) saturate(180%);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            box-shadow: 
+                0 8px 32px 0 rgba(0, 0, 0, 0.4),
+                inset 0 1px 0 rgba(255, 255, 255, 0.1);
+            transition: all 0.3s ease;
+        }
+
+        .glass:hover {
+            border-color: rgba(96, 165, 250, 0.2);
+            box-shadow: 
+                0 12px 40px 0 rgba(0, 0, 0, 0.5),
+                0 0 0 1px rgba(96, 165, 250, 0.1),
+                inset 0 1px 0 rgba(255, 255, 255, 0.15);
+            transform: translateY(-2px);
+        }
+
+        .mono {
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        .scanline {
+            width: 100%;
+            height: 2px;
+            background: linear-gradient(
+                90deg,
+                transparent,
+                rgba(96, 165, 250, 0.3),
+                transparent
+            );
+            position: absolute;
+            animation: scan 3s linear infinite;
+            pointer-events: none;
+        }
+
+        @keyframes scan {
+            0% {
+                top: 0;
+                opacity: 0;
+            }
+            50% {
+                opacity: 1;
+            }
+            100% {
+                top: 100%;
+                opacity: 0;
+            }
+        }
+
+        .glow-blue {
+            box-shadow: 
+                0 0 20px rgba(96, 165, 250, 0.3),
+                0 0 40px rgba(96, 165, 250, 0.1);
+        }
+
+        .glow-purple {
+            box-shadow: 
+                0 0 20px rgba(167, 139, 250, 0.3),
+                0 0 40px rgba(167, 139, 250, 0.1);
+        }
+
+        .stat-card {
+            position: relative;
+            overflow: hidden;
+        }
+
+        .stat-card::before {
+            content: '';
+            position: absolute;
+            top: -50%;
+            left: -50%;
+            width: 200%;
+            height: 200%;
+            background: radial-gradient(
+                circle,
+                rgba(96, 165, 250, 0.1) 0%,
+                transparent 70%
+            );
+            animation: pulse-glow 4s ease-in-out infinite;
+        }
+
+        @keyframes pulse-glow {
+            0%, 100% {
+                opacity: 0.3;
+                transform: scale(1);
+            }
+            50% {
+                opacity: 0.6;
+                transform: scale(1.1);
+            }
+        }
+
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.5);
+            border-radius: 10px;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: linear-gradient(180deg, #60a5fa, #a78bfa);
+            border-radius: 10px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: linear-gradient(180deg, #3b82f6, #8b5cf6);
+        }
+
+        .intel-card {
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .intel-card:hover {
+            transform: translateX(4px);
+            border-color: rgba(96, 165, 250, 0.4) !important;
+        }
+
+        .badge {
+            animation: fade-in 0.5s ease-out;
+        }
+
+        @keyframes fade-in {
+            from {
+                opacity: 0;
+                transform: translateY(-10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .gradient-text {
+            background: linear-gradient(135deg, #60a5fa 0%, #a78bfa 50%, #f87171 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+    </style>
+</head>
+
+<body class="p-6 md:p-12 relative z-10">
+    <!-- Hero Background (Simplified to use generated style) -->
+    <div class="fixed inset-0 -z-10 opacity-20"
+        style="background-image: url('swarmguard_ai_hero_1763116523912.png'); background-size: cover; background-position: center;">
+    </div>
+
+    <div class="max-w-7xl mx-auto relative z-10">
+        <header class="flex flex-col md:flex-row justify-between items-start md:items-center mb-12 gap-6">
+            <div>
+                <div class="flex items-center gap-3 mb-2">
+                    <div
+                        class="w-12 h-12 rounded-2xl bg-gradient-to-br from-blue-500 via-purple-600 to-pink-500 flex items-center justify-center shadow-lg glow-blue relative overflow-hidden group">
+                        <div class="absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent -translate-x-full group-hover:translate-x-full transition-transform duration-1000"></div>
+                        <svg class="w-7 h-7 text-white relative z-10" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z">
+                            </path>
+                        </svg>
+                    </div>
+                    <h1 class="text-5xl font-bold tracking-tight gradient-text">
+                        SwarmGuard AI
+                    </h1>
+                </div>
+                <p class="text-slate-400 font-light tracking-widest uppercase text-xs">Autonomous Agentic Honeypot
+                    Network • {{TEAM_NAME}} • v1.0</p>
+            </div>
+
+            <div class="flex items-center gap-4">
+                <div class="glass px-5 py-3 rounded-2xl flex items-center gap-3 border border-blue-500/30 glow-blue hover:border-blue-500/50 transition-all">
+                    <div class="relative flex h-3 w-3">
+                        <span
+                            class="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
+                        <span class="relative inline-flex rounded-full h-3 w-3 bg-blue-500 shadow-lg shadow-blue-500/50"></span>
+                    </div>
+                    <span class="text-sm font-semibold text-blue-100 uppercase tracking-widest">Network Live</span>
+                </div>
+            </div>
+        </header>
+
+        <!-- Stats Grid -->
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-12">
+            <div class="glass p-6 rounded-3xl relative overflow-hidden group stat-card">
+                <div class="scanline"></div>
+                <div class="relative z-10">
+                    <h3 class="text-slate-400 text-xs font-semibold uppercase tracking-wider mb-4 flex items-center gap-2">
+                        <span class="w-1.5 h-1.5 rounded-full bg-blue-400 animate-pulse"></span>
+                        Total Engagements
+                    </h3>
+                    <div class="flex items-baseline gap-2">
+                        <p class="text-5xl font-bold tracking-tighter text-white" id="stat-total">0</p>
+                        <span class="text-blue-400 text-sm font-mono bg-blue-500/10 px-2 py-1 rounded-lg border border-blue-500/20">+12%</span>
+                    </div>
+                </div>
+            </div>
+            <div class="glass p-6 rounded-3xl glow-blue stat-card relative overflow-hidden">
+                <div class="relative z-10">
+                    <h3 class="text-blue-400 text-xs font-semibold uppercase tracking-wider mb-4 flex items-center gap-2">
+                        <span class="w-1.5 h-1.5 rounded-full bg-blue-400"></span>
+                        UPI IDs Harvested
+                    </h3>
+                    <div class="flex items-baseline gap-3">
+                        <p class="text-5xl font-bold tracking-tighter text-blue-100" id="stat-upis">0</p>
+                        <div class="flex -space-x-2">
+                            <div class="w-7 h-7 rounded-full bg-gradient-to-br from-blue-500/30 to-blue-600/30 border-2 border-blue-400/50 backdrop-blur-sm"></div>
+                            <div class="w-7 h-7 rounded-full bg-gradient-to-br from-purple-500/30 to-purple-600/30 border-2 border-purple-400/50 backdrop-blur-sm"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="glass p-6 rounded-3xl stat-card relative overflow-hidden">
+                <div class="relative z-10">
+                    <h3 class="text-purple-400 text-xs font-semibold uppercase tracking-wider mb-4 flex items-center gap-2">
+                        <span class="w-1.5 h-1.5 rounded-full bg-purple-400"></span>
+                        Banks Identified
+                    </h3>
+                    <p class="text-5xl font-bold tracking-tighter text-purple-100" id="stat-banks">0</p>
+                </div>
+            </div>
+            <div class="glass p-6 rounded-3xl bg-gradient-to-br from-slate-900 via-blue-950 to-indigo-950 border-blue-500/20 stat-card relative overflow-hidden">
+                <div class="relative z-10">
+                    <h3 class="text-slate-300 text-xs font-semibold uppercase tracking-wider mb-4 flex items-center gap-2">
+                        <span class="w-1.5 h-1.5 rounded-full bg-green-400 animate-pulse"></span>
+                        Threat Mitigation
+                    </h3>
+                    <div class="flex items-baseline gap-2">
+                        <p class="text-5xl font-bold tracking-tighter text-white">99.8</p>
+                        <span class="text-2xl text-green-400 font-bold">%</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Main Content -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+            <!-- Left: Intelligence Feed -->
+            <div class="lg:col-span-8 flex flex-col gap-8">
+                <div class="glass p-8 rounded-[2rem] flex-1 relative overflow-hidden">
+                    <div class="absolute top-0 right-0 w-64 h-64 bg-blue-500/5 rounded-full blur-3xl -translate-y-1/2 translate-x-1/2"></div>
+                    <div class="relative z-10">
+                        <div class="flex justify-between items-center mb-8">
+                            <h2 class="text-2xl font-bold gradient-text">Operational Intelligence Feed</h2>
+                            <div class="flex gap-2">
+                                <span
+                                    class="px-3 py-1.5 bg-blue-500/10 rounded-full text-[10px] text-blue-400 border border-blue-500/30 font-semibold badge flex items-center gap-1.5">
+                                    <span class="w-1.5 h-1.5 rounded-full bg-blue-400 animate-pulse"></span>
+                                    REAL-TIME
+                                </span>
+                                <span
+                                    class="px-3 py-1.5 bg-slate-500/10 rounded-full text-[10px] text-slate-400 border border-slate-500/30 uppercase font-semibold badge flex items-center gap-1.5">
+                                    <svg class="w-3 h-3" fill="currentColor" viewBox="0 0 20 20">
+                                        <path fill-rule="evenodd" d="M5 9V7a5 5 0 0110 0v2a2 2 0 012 2v5a2 2 0 01-2 2H5a2 2 0 01-2-2v-5a2 2 0 012-2zm8-2v2H7V7a3 3 0 016 0z" clip-rule="evenodd" />
+                                    </svg>
+                                    Encrypted
+                                </span>
+                            </div>
+                        </div>
+
+                        <div id="intel-feed" class="space-y-4 max-h-[600px] overflow-y-auto pr-4 custom-scrollbar">
+                            <div class="flex flex-col items-center justify-center py-20 text-slate-500">
+                                <div class="relative mb-6">
+                                    <svg class="w-20 h-20 animate-pulse text-blue-500/30" fill="none" stroke="currentColor"
+                                        viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
+                                            d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0zM10 7v3m0 0v3m0-3h3m-3 0H7"></path>
+                                    </svg>
+                                    <div class="absolute inset-0 flex items-center justify-center">
+                                        <div class="w-3 h-3 bg-blue-400 rounded-full animate-ping"></div>
+                                    </div>
+                                </div>
+                                <p class="text-lg font-light">Awaiting swarm activation...</p>
+                                <p class="text-xs text-slate-600 mt-2">Monitoring for threat patterns</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right: Analytics -->
+            <div class="lg:col-span-4 flex flex-col gap-8">
+                <div class="glass p-8 rounded-[2rem] relative overflow-hidden">
+                    <div class="absolute top-0 left-0 w-48 h-48 bg-purple-500/5 rounded-full blur-3xl -translate-y-1/2 -translate-x-1/2"></div>
+                    <div class="relative z-10">
+                        <h2 class="text-xl font-bold mb-6 gradient-text">Threat Distribution</h2>
+                    <div class="relative h-64">
+                        <canvas id="threatChart"></canvas>
+                    </div>
+                    <div class="mt-8 space-y-3">
+                        <div class="flex justify-between text-sm">
+                            <span class="text-slate-400 text-xs">Job Scams</span>
+                            <span class="font-mono text-blue-400">45%</span>
+                        </div>
+                        <div class="w-full bg-slate-800 h-1 rounded-full overflow-hidden">
+                            <div class="bg-blue-400 h-full w-[45%]"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div
+                    class="glass p-8 rounded-[2rem] bg-gradient-to-br from-slate-900 via-indigo-950 to-purple-950 border-indigo-500/30 relative overflow-hidden">
+                    <div class="absolute top-0 right-0 w-40 h-40 bg-indigo-500/10 rounded-full blur-2xl"></div>
+                    <div class="relative z-10">
+                        <h2 class="text-xl font-bold mb-4 gradient-text">Security Protocol</h2>
+                        <p class="text-slate-300 text-sm font-light leading-relaxed mb-6">
+                            SwarmGuard leverages decentralized agent loops to waste adversary time and extract high-fidelity
+                            financial markers.
+                        </p>
+                        <button
+                            class="w-full py-4 bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-500 hover:to-purple-500 rounded-2xl font-bold transition-all shadow-lg glow-blue uppercase tracking-widest text-xs relative overflow-hidden group">
+                            <span class="relative z-10">Generate API Token</span>
+                            <div class="absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent -translate-x-full group-hover:translate-x-full transition-transform duration-700"></div>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- System Logs -->
+        <div class="mt-8 glass p-6 rounded-3xl border-slate-800/50 relative overflow-hidden">
+            <div class="absolute inset-0 bg-gradient-to-r from-transparent via-blue-500/5 to-transparent opacity-0 hover:opacity-100 transition-opacity"></div>
+            <div class="relative z-10">
+                <div class="flex items-center gap-3 mb-4">
+                    <div class="relative">
+                        <div class="w-2 h-2 rounded-full bg-green-500 animate-pulse"></div>
+                        <div class="absolute inset-0 w-2 h-2 rounded-full bg-green-500 animate-ping opacity-75"></div>
+                    </div>
+                    <h3 class="text-xs font-bold uppercase tracking-widest text-slate-400">System Logs</h3>
+                </div>
+                <div id="system-logs" class="mono text-[10px] text-slate-400 h-24 overflow-y-auto leading-relaxed space-y-1">
+                    <div class="text-green-400/80">[SYSTEM] Swarm nodes initialized.</div>
+                    <div class="text-blue-400/80">[SYSTEM] sentinel.v1 online.</div>
+                    <div class="text-purple-400/80">[SYSTEM] chameleon.v3-persona-engaged.</div>
+                    <div class="text-cyan-400/80">[SYSTEM] harvester.regex-enabled.</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let threatChart;
+
+        async function updateDashboard() {
+            try {
+                const response = await fetch('/intelligence/report');
+                const data = await response.json();
+
+                let upiCount = 0;
+                let bankCount = 0;
+                const feed = document.getElementById('intel-feed');
+
+                if (data.length > 0) feed.innerHTML = '';
+
+                data.forEach(session => {
+                    const sessionCard = document.createElement('div');
+                    sessionCard.className = 'glass p-6 rounded-2xl border border-white/5 hover:border-blue-500/30 transition-all mb-4 intel-card badge';
+
+                    let intelHtml = '';
+                    session.harvested_data.upi_vpas.forEach(upi => {
+                        upiCount++;
+                        intelHtml += `
+                            <div class="flex items-center gap-2 mt-2">
+                                <span class="bg-blue-500/10 text-blue-400 text-[10px] px-2 py-0.5 rounded border border-blue-500/20">UPI</span>
+                                <span class="mono text-xs text-blue-200">${upi}</span>
+                            </div>`;
+                    });
+
+                    session.harvested_data.bank_accounts.forEach(bank => {
+                        bankCount++;
+                        intelHtml += `
+                            <div class="flex items-center gap-2 mt-2">
+                                <span class="bg-purple-500/10 text-purple-400 text-[10px] px-2 py-0.5 rounded border border-purple-500/20">BANK</span>
+                                <span class="mono text-xs text-purple-200">${bank.acc_no} (${bank.ifsc})</span>
+                            </div>`;
+                    });
+
+                    sessionCard.innerHTML = `
+                        <div class="flex justify-between items-start mb-4">
+                            <div>
+                                <span class="text-[10px] bg-slate-800 text-slate-400 px-2 py-1 rounded uppercase tracking-tighter">${session.session_id}</span>
+                                <h4 class="text-lg font-bold mt-2 text-white">${session.scam_category}</h4>
+                                <p class="text-xs text-slate-500 italic">Persona: ${session.assigned_persona}</p>
+                            </div>
+                            <div class="text-right">
+                                <span class="px-3 py-1 rounded-full text-[10px] font-bold ${session.threat_level.includes('High') ? 'bg-red-500/20 text-red-400 border border-red-500/30' : 'bg-green-500/20 text-green-400 border border-green-500/30'}">
+                                    ${session.threat_level}
+                                </span>
+                                <p class="text-[10px] text-slate-600 mt-2">${session.is_terminal ? 'CLOSED' : 'ENGAGED'}</p>
+                            </div>
+                        </div>
+                        <div class="bg-black/20 rounded-xl p-4 border border-white/5">
+                            <h5 class="text-[10px] uppercase text-slate-600 font-bold mb-2">Captured Intelligence</h5>
+                            ${intelHtml || '<p class="text-[10px] text-slate-700 italic">Mining messages...</p>'}
+                        </div>
+                    `;
+                    feed.prepend(sessionCard);
+                });
+
+                document.getElementById('stat-total').innerText = data.length;
+                document.getElementById('stat-upis').innerText = upiCount;
+                document.getElementById('stat-banks').innerText = bankCount;
+
+                // Simple Log Simulation
+                if (data.length > 0) {
+                    const logs = document.getElementById('system-logs');
+                    const time = new Date().toLocaleTimeString();
+                    const logEntry = document.createElement('div');
+                    logEntry.className = 'text-yellow-400/80 animate-fade-in';
+                    logEntry.textContent = `[${time}] INTEL_HARVESTED: Session ${data[0].session_id.substring(0, 8)}...`;
+                    logs.appendChild(logEntry);
+                    logs.scrollTop = logs.scrollHeight;
+                }
+
+            } catch (e) { console.error(e); }
+        }
+
+        function initChart() {
+            const ctx = document.getElementById('threatChart');
+            threatChart = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: ['Job Scam', 'Parcel', 'Lottery', 'Other'],
+                    datasets: [{
+                        data: [45, 25, 20, 10],
+                        backgroundColor: ['#60a5fa', '#818cf8', '#f87171', '#334155'],
+                        borderWidth: 0,
+                        hoverOffset: 10
+                    }]
+                },
+                options: {
+                    cutout: '80%',
+                    plugins: {
+                        legend: { position: 'bottom', labels: { color: '#94a3b8', boxWidth: 10, padding: 20, font: { family: 'Outfit', size: 10 } } }
+                    }
+                }
+            });
+        }
+
+        initChart();
+        setInterval(updateDashboard, 4000);
+        updateDashboard();
+    </script>
+
+    <footer class="mt-12 py-6 text-center text-slate-500 text-xs border-t border-white/5">
+        <p>SwarmGuard AI • © {{TEAM_NAME}} • v1.0</p>
+    </footer>
+</body>
+
+</html>

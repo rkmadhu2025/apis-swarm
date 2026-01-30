@@ -1,0 +1,39 @@
+[
+    {
+        "category": "Job Scam",
+        "patterns": [
+            "earn 5000 daily",
+            "work from home part time",
+            "like youtube videos to earn",
+            "registration fee needed for job",
+            "task 1 complete",
+            "hr from indigo"
+        ],
+        "persona_strategy": "Eager Job Seeker",
+        "threat_level": "High"
+    },
+    {
+        "category": "Parcel/Customs Scam",
+        "patterns": [
+            "package held by customs",
+            "illegal items found in parcel",
+            "fedex customer service",
+            "pay fine to release package",
+            "narcotics department call"
+        ],
+        "persona_strategy": "Panicked Professional",
+        "threat_level": "Critical"
+    },
+    {
+        "category": "Lottery/Refund Scam",
+        "patterns": [
+            "won a car or cash prize",
+            "accidental transfer of funds",
+            "kbc lottery winner",
+            "pay tax to claim prize",
+            "upi refund processing"
+        ],
+        "persona_strategy": "Excited Winner",
+        "threat_level": "Medium"
+    }
+]

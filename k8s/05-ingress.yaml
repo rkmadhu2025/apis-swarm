@@ -1,0 +1,22 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: swarmguard-ingress
+  namespace: swarmguard
+  annotations:
+    # Common ingress controller annotations. Uncomment the one you use.
+    # kubernetes.io/ingress.class: nginx
+    # cert-manager.io/cluster-issuer: letsencrypt-prod
+spec:
+  ingressClassName: nginx # Default for many setups, change if using traefik/other
+  rules:
+    - host: swarm.finspot.in
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: swarmguard-service
+                port:
+                  number: 80
