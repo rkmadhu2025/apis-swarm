@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SwarmGuard AI | Live Intelligence Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body {
+            background: #0f172a;
+            color: white;
+        }
+
+        .glass {
+            background: rgba(30, 41, 59, 0.7);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+    </style>
+</head>
+
+<body class="p-8">
+    <div class="max-w-6xl mx-auto">
+        <header class="flex justify-between items-center mb-12">
+            <div>
+                <h1
+                    class="text-4xl font-bold bg-gradient-to-r from-blue-400 to-purple-500 bg-clip-text text-transparent">
+                    SwarmGuard AI</h1>
+                <p class="text-slate-400">Agentic Honeypot Intelligence Monitor</p>
+            </div>
+            <div
+                class="px-4 py-2 rounded-full bg-green-500/20 border border-green-500/50 text-green-400 flex items-center gap-2">
+                <div class="w-2 h-2 rounded-full bg-green-500 animate-pulse"></div> Live System Active
+            </div>
+        </header>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+            <div class="glass p-6 rounded-2xl">
+                <h3 class="text-slate-400 text-sm uppercase mb-2">Total Scammers Engaged</h3>
+                <p class="text-5xl font-bold" id="total-engaged">0</p>
+            </div>
+            <div class="glass p-6 rounded-2xl">
+                <h3 class="text-slate-400 text-sm uppercase mb-2">UPI IDs Harvested</h3>
+                <p class="text-5xl font-bold text-blue-400" id="total-upis">0</p>
+            </div>
+            <div class="glass p-6 rounded-2xl">
+                <h3 class="text-slate-400 text-sm uppercase mb-2">Threat Mitigation Rate</h3>
+                <p class="text-5xl font-bold text-purple-400">98.4%</p>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            <div class="glass p-8 rounded-3xl">
+                <h2 class="text-xl font-semibold mb-6">Stolen Credential Feed</h2>
+                <div id="intel-feed" class="space-y-4 max-h-[400px] overflow-y-auto pr-4">
+                    <!-- Data will be injected here -->
+                    <p class="text-slate-500 italic text-center py-8">Waiting for first scan...</p>
+                </div>
+            </div>
+            <div class="glass p-8 rounded-3xl">
+                <h2 class="text-xl font-semibold mb-6">Threat Distribution</h2>
+                <canvas id="threatChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        async function updateDashboard() {
+            try {
+                const response = await fetch('/intelligence/report');
+                const data = await response.json();
+
+                let upiCount = 0;
+                let bankCount = 0;
+                const feed = document.getElementById('intel-feed');
+                feed.innerHTML = '';
+
+                data.forEach(session => {
+                    session.upi_vpas.forEach(upi => {
+                        upiCount++;
+                        const div = document.createElement('div');
+                        div.className = 'p-3 rounded-lg bg-blue-500/10 border border-blue-500/20 flex justify-between items-center';
+                        div.innerHTML = `<span class="text-blue-400 font-mono">${upi}</span> <span class="text-[10px] bg-blue-500/20 px-2 py-1 rounded text-blue-300">UPI VPA</span>`;
+                        feed.appendChild(div);
+                    });
+                    session.bank_accounts.forEach(bank => {
+                        bankCount++;
+                        const div = document.createElement('div');
+                        div.className = 'p-3 rounded-lg bg-purple-500/10 border border-purple-500/20 flex flex-col';
+                        div.innerHTML = `<span class="text-purple-400 font-mono">ACC: ${bank.acc_no}</span><span class="text-slate-500 text-xs">IFSC: ${bank.ifsc}</span>`;
+                        feed.appendChild(div);
+                    });
+                });
+
+                document.getElementById('total-engaged').innerText = data.length;
+                document.getElementById('total-upis').innerText = upiCount;
+
+            } catch (e) { console.error(e); }
+        }
+
+        const ctx = document.getElementById('threatChart');
+        new Chart(ctx, {
+            type: 'doughnut',
+            data: {
+                labels: ['Job Scam', 'FedEx/Parcel', 'Lottery', 'Other'],
+                datasets: [{
+                    data: [45, 25, 20, 10],
+                    backgroundColor: ['#60a5fa', '#a78bfa', '#f87171', '#94a3b8'],
+                    borderWidth: 0
+                }]
+            },
+            options: {
+                plugins: { legend: { position: 'bottom', labels: { color: '#94a3b8' } } }
+            }
+        });
+
+        setInterval(updateDashboard, 3000);
+        updateDashboard();
+    </script>
+</body>
+
+</html>

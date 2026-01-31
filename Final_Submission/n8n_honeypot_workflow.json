@@ -1,0 +1,145 @@
+{
+    "name": "SwarmGuard AI: Full Honeypot Loop",
+    "nodes": [
+        {
+            "parameters": {
+                "httpMethod": "POST",
+                "path": "incoming-scam",
+                "options": {}
+            },
+            "name": "Webhook: Scammer Msg",
+            "type": "n8n-nodes-base.webhook",
+            "typeVersion": 1,
+            "position": [
+                250,
+                300
+            ]
+        },
+        {
+            "parameters": {
+                "method": "POST",
+                "url": "http://localhost:8000/webhook/scam",
+                "sendBody": true,
+                "bodyParameters": {
+                    "parameters": [
+                        {
+                            "name": "message",
+                            "value": "={{$node[\"Webhook: Scammer Msg\"].json[\"body\"][\"text\"]}}"
+                        },
+                        {
+                            "name": "session_id",
+                            "value": "={{$node[\"Webhook: Scammer Msg\"].json[\"body\"][\"from\"]}}"
+                        }
+                    ]
+                },
+                "options": {}
+            },
+            "name": "AI Swarm Logic",
+            "type": "n8n-nodes-base.httpRequest",
+            "typeVersion": 1,
+            "position": [
+                450,
+                300
+            ]
+        },
+        {
+            "parameters": {
+                "method": "POST",
+                "url": "https://mock-scammer-api.hackathon.com/reply",
+                "sendBody": true,
+                "bodyParameters": {
+                    "parameters": [
+                        {
+                            "name": "reply",
+                            "value": "={{$node[\"AI Swarm Logic\"].json[\"reply\"]}}"
+                        },
+                        {
+                            "name": "to",
+                            "value": "={{$node[\"AI Swarm Logic\"].json[\"session_id\"]}}"
+                        }
+                    ]
+                },
+                "options": {}
+            },
+            "name": "Mock Scammer API Reply",
+            "type": "n8n-nodes-base.httpRequest",
+            "typeVersion": 1,
+            "position": [
+                650,
+                300
+            ]
+        },
+        {
+            "parameters": {
+                "conditions": {
+                    "boolean": [
+                        {
+                            "value1": "={{$node[\"AI Swarm Logic\"].json[\"is_scam\"]}}",
+                            "value2": true
+                        }
+                    ]
+                }
+            },
+            "name": "Check Intel",
+            "type": "n8n-nodes-base.if",
+            "typeVersion": 1,
+            "position": [
+                850,
+                100
+            ]
+        },
+        {
+            "parameters": {
+                "resource": "log",
+                "content": "={{$node[\"AI Swarm Logic\"].json[\"harvested\"]}}"
+            },
+            "name": "Log to Intel DB",
+            "type": "n8n-nodes-base.console",
+            "typeVersion": 1,
+            "position": [
+                1050,
+                100
+            ]
+        }
+    ],
+    "connections": {
+        "Webhook: Scammer Msg": {
+            "main": [
+                [
+                    {
+                        "node": "AI Swarm Logic",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "AI Swarm Logic": {
+            "main": [
+                [
+                    {
+                        "node": "Mock Scammer API Reply",
+                        "type": "main",
+                        "index": 0
+                    },
+                    {
+                        "node": "Check Intel",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Check Intel": {
+            "main": [
+                [
+                    {
+                        "node": "Log to Intel DB",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        }
+    }
+}

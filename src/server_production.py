@@ -331,6 +331,29 @@ async def handle_scammer_message(request: Request, payload: ScamMessageRequest):
 
 
 @app.get("/", response_class=HTMLResponse)
+async def get_landing():
+    """Serves the landing page."""
+    try:
+        landing_path = Path("src/landing.html")
+        if not landing_path.exists():
+            logger.error("Landing page not found")
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Landing page not found"
+            )
+        with open(landing_path, "r", encoding="utf-8") as f:
+            html = f.read()
+        html = html.replace("{{TEAM_NAME}}", settings.team_name)
+        return html
+    except Exception as e:
+        logger.error(f"Error serving landing page: {e}", exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to load landing page"
+        )
+
+
+@app.get("/dashboard", response_class=HTMLResponse)
 async def get_dashboard():
     """Serves the intelligence dashboard."""
     try:
@@ -341,10 +364,8 @@ async def get_dashboard():
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail="Dashboard file not found"
             )
-        
         with open(dashboard_path, "r", encoding="utf-8") as f:
             html = f.read()
-        # Inject team name from config
         html = html.replace("{{TEAM_NAME}}", settings.team_name)
         return html
     except Exception as e:

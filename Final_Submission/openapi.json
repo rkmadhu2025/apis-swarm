@@ -1,0 +1,117 @@
+{
+    "openapi": "3.1.0",
+    "info": {
+        "title": "SwarmGuard AI: Agentic Honeypot API",
+        "description": "Industrial interface for the autonomous scam detection and intelligence extraction swarm. Designed for integration with n8n and Government Threat Intelligence systems.",
+        "version": "1.0.0"
+    },
+    "paths": {
+        "/webhook/scam": {
+            "post": {
+                "summary": "Process Scammer Message",
+                "description": "Receives a message from a potential scammer, triggers the AI Swarm (Sentinel/Chameleon/Harvester), and returns the calculated response.",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "message": {
+                                        "type": "string",
+                                        "description": "The incoming message content from the Mock Scammer API."
+                                    },
+                                    "session_id": {
+                                        "type": "string",
+                                        "description": "Unique identifier for the scammer conversation thread."
+                                    }
+                                },
+                                "required": [
+                                    "message"
+                                ]
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Successful processed response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "reply": {
+                                            "type": "string"
+                                        },
+                                        "is_scam": {
+                                            "type": "boolean"
+                                        },
+                                        "harvested": {
+                                            "type": "object",
+                                            "properties": {
+                                                "bank_accounts": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "type": "object"
+                                                    }
+                                                },
+                                                "upi_vpas": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "phishing_links": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "type": "string"
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        "session_id": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/intelligence/report": {
+            "get": {
+                "summary": "Retrieve Global Intelligence",
+                "description": "Returns all extracted financial and digital infrastructure intelligence gathered across all active honeypot sessions.",
+                "responses": {
+                    "200": {
+                        "description": "List of extracted intelligence objects",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "object"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/": {
+            "get": {
+                "summary": "Live Intelligence Dashboard",
+                "description": "Serves the high-fidelity web visualization of the swarm intelligence feed.",
+                "responses": {
+                    "200": {
+                        "description": "HTML Dashboard Page"
+                    }
+                }
+            }
+        }
+    }
+}
